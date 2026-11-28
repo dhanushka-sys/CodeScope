@@ -52,10 +52,10 @@ export class GeminiUnderstandingProvider implements UnderstandingAiProvider {
       '{"projectSummary": string, "architectureHighlights": string[], "startingRecommendation": string, "featureNarratives": [{"featureId": string, "summary": string}], "uncertaintyStatement": string}',
     ].join("\n");
 
-    const endpoint = `${GEMINI_ORIGIN}/v1beta/models/${encodeURIComponent(this.model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const endpoint = `${GEMINI_ORIGIN}/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
     const response = await this.fetcher(endpoint, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-goog-api-key": this.apiKey },
       signal,
       body: JSON.stringify({
         contents: [
@@ -185,14 +185,13 @@ export async function generateProjectUnderstandingEnhancement(
     };
     cache.set(cacheKey, result);
     return result;
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "AI enhancement failed.";
+  } catch {
     return {
       mode: "deterministic",
       cached: false,
       usedOptionalSnippets: false,
       enhancement: deterministicEnhancementFromEvidence(evidence),
-      notice: `AI enhancement unavailable (${reason}) — using verified deterministic summary.`,
+      notice: "AI enhancement unavailable — using verified deterministic summary.",
     };
   } finally {
     clearTimeout(timer);

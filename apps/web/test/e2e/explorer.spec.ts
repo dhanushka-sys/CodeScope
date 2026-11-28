@@ -54,6 +54,22 @@ test.describe("CodeScope repository explorer", () => {
     expect(body.code).toBe("invalid_url");
   });
 
+  test("analysis and understanding endpoints reject oversized JSON bodies", async ({ request }) => {
+    const oversizedAnalysis = await request.post("/api/analyze", {
+      headers: { "content-type": "application/json" },
+      data: JSON.stringify({ url: "https://github.com/acme/demo", padding: "x".repeat(17 * 1024) }),
+    });
+    expect(oversizedAnalysis.status()).toBe(413);
+    expect((await oversizedAnalysis.json()).code).toBe("REQUEST_TOO_LARGE");
+
+    const oversizedUnderstanding = await request.post("/api/understand", {
+      headers: { "content-type": "application/json" },
+      data: JSON.stringify({ padding: "x".repeat(257 * 1024) }),
+    });
+    expect(oversizedUnderstanding.status()).toBe(413);
+    expect((await oversizedUnderstanding.json()).code).toBe("REQUEST_TOO_LARGE");
+  });
+
   test("private repository listing requires a GitHub App installation session", async ({ request }) => {
     const response = await request.get("/api/github/repositories");
     expect(response.status()).toBe(401);

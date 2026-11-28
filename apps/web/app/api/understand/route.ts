@@ -1,15 +1,23 @@
 import { NextResponse } from "next/server";
 import { generateProjectUnderstandingEnhancement } from "../../../src/server/ai/gemini-provider";
 import { AiValidationError, validateEvidenceRequest } from "../../../src/server/ai/schema";
+import { JsonRequestBodyError, readJsonRequestBody } from "../../../src/server/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+const MAX_UNDERSTAND_REQUEST_BYTES = 256 * 1024;
 
 export async function POST(request: Request) {
   let rawBody: unknown;
   try {
-    rawBody = await request.json();
-  } catch {
+    rawBody = await readJsonRequestBody(request, MAX_UNDERSTAND_REQUEST_BYTES);
+  } catch (error) {
+    if (error instanceof JsonRequestBodyError && error.code === "TOO_LARGE") {
+      return NextResponse.json(
+        { code: "REQUEST_TOO_LARGE", error: "Understanding request body exceeds the allowed size." },
+        { status: 413, headers: { "cache-control": "no-store" } },
+      );
+    }
     return NextResponse.json(
       { code: "INVALID_JSON", error: "Understand enhancement request body must be valid JSON." },
       { status: 400, headers: { "cache-control": "no-store" } },

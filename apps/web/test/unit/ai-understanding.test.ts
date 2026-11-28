@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AiSummaryCache } from "../../src/server/ai/cache";
-import { generateProjectUnderstandingEnhancement } from "../../src/server/ai/gemini-provider";
+import { GeminiUnderstandingProvider, generateProjectUnderstandingEnhancement } from "../../src/server/ai/gemini-provider";
 import { AiValidationError, validateAiEnhancementOutput, validateEvidenceRequest } from "../../src/server/ai/schema";
 import type { AiUnderstandingEvidenceRequest, UnderstandingAiProvider } from "../../src/server/ai/types";
 
@@ -72,6 +72,33 @@ test("AI enhancement falls back cleanly to deterministic mode when no provider i
   assert.match(response.notice ?? "", /not configured/i);
 });
 
+test("Gemini API key is sent in a header and never in the request URL", async () => {
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    assert.equal(url.searchParams.has("key"), false);
+    assert.equal(new Headers(init?.headers).get("x-goog-api-key"), "test-gemini-key");
+    return Response.json({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              projectSummary: "Verified summary.",
+              architectureHighlights: ["Verified architecture."],
+              startingRecommendation: "Start at ProductsPage.",
+              featureNarratives: [{ featureId: "feature:product", summary: "Lists products." }],
+              uncertaintyStatement: "Static analysis is limited to detected request chains.",
+            }),
+          }],
+        },
+      }],
+    });
+  };
+  const provider = new GeminiUnderstandingProvider("test-gemini-key", "gemini-2.5-flash", fetcher);
+
+  const result = await provider.generate(sampleEvidence(), new AbortController().signal);
+  assert.equal((result as { projectSummary: string }).projectSummary, "Verified summary.");
+});
+
 test("AI enhancement caches validated Gemini responses and falls back cleanly on provider errors", async () => {
   let calls = 0;
   const mockProvider: UnderstandingAiProvider = {
@@ -112,5 +139,6 @@ test("AI enhancement caches validated Gemini responses and falls back cleanly on
     cache: new AiSummaryCache(),
   });
   assert.equal(fallback.mode, "deterministic");
-  assert.match(fallback.notice ?? "", /429 quota exceeded/);
+  assert.match(fallback.notice ?? "", /AI enhancement unavailable/i);
+  assert.doesNotMatch(fallback.notice ?? "", /429 quota exceeded/);
 });

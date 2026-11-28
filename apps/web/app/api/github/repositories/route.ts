@@ -66,7 +66,7 @@ export async function GET(request: Request) {
     }
     if (error instanceof GitHubAppConfigurationError) {
       return NextResponse.json(
-        { code: "GITHUB_APP_NOT_CONFIGURED", error: error.message },
+        { code: "GITHUB_APP_NOT_CONFIGURED", error: "GitHub App access is unavailable on this host." },
         { status: 503, headers: { "cache-control": "no-store" } },
       );
     }

@@ -61,9 +61,9 @@ function configuration(): GitHubAppConfiguration {
   let privateKey: KeyObject;
   try {
     privateKey = createPrivateKey(rawPrivateKey.replace(/\\n/gu, "\n"));
-  } catch (error) {
+  } catch {
     throw new GitHubAppConfigurationError(
-      `GITHUB_APP_PRIVATE_KEY is not a valid PEM private key: ${error instanceof Error ? error.message : "invalid key"}`,
+      "GITHUB_APP_PRIVATE_KEY must be a valid PEM private key.",
     );
   }
 
