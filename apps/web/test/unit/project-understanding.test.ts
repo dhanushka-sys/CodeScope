@@ -43,6 +43,7 @@ test("buildProjectUnderstanding synthesizes grounded identity, map, features, an
   assert.equal(productArea.frontendEntryPoints.length, 1);
   assert.equal(productArea.databaseModels.length, 1);
 
+  assert.deepEqual(model.features[0]?.apiEndpoints.map((node) => node.kind), ["route"]);
   assert.equal(model.features.length, 1);
   assert.equal(model.features[0]?.confidence, "confirmed");
   assert.ok(model.gettingStarted.entryPoints.some((entry) => entry.path === "app/page.tsx" && Boolean(entry.githubUrl)));

@@ -5163,3 +5163,167 @@
     padding: 0.6rem 0.45rem;
   }
 }
+
+/* Alpine field guide */
+.cs-start-shell, .cs-workbench-shell[data-theme="light"] {
+  --cs-bg: #f2f1e9;
+  --cs-surface: #fffefa;
+  --cs-soft-card: #faf9f2;
+  --cs-soft-surface: #efefe5;
+  --cs-border: #d7dbce;
+  --cs-border-strong: #a7b8a9;
+  --cs-ink: #304139;
+  --cs-ink-strong: #182f25;
+  --cs-ink-muted: #58685f;
+  --cs-accent: #25614c;
+  --cs-accent-soft: #e0eee4;
+}
+.cs-workbench-shell[data-theme="dark"] {
+  --cs-bg: #101c18;
+  --cs-surface: #192b23;
+  --cs-soft-card: #21352c;
+  --cs-soft-surface: #263e32;
+  --cs-border: #3c5246;
+  --cs-border-strong: #66816e;
+  --cs-ink: #d8e7dd;
+  --cs-ink-strong: #f5f7e9;
+  --cs-ink-muted: #afc3b6;
+  --cs-accent: #a4dec0;
+  --cs-accent-soft: #294e3c;
+}
+.cs-home, .cs-workbench-shell {background: var(--cs-bg); color: var(--cs-ink)}
+.cs-home-topbar, .cs-topbar {
+  background: color-mix(in srgb, var(--cs-surface) 91%, transparent);
+  border-color: var(--cs-border);
+}
+.cs-home-topbar .cs-brand-mark, .cs-brand-mark, .cs-btn-primary, .cs-home-submit-btn {background: #28553f; color: white}
+.cs-home-submit-btn:hover:not(:disabled), .cs-btn-primary:hover {background: #173f2d}
+.cs-home-grid, .cs-workbench-shell[data-theme] .cs-u-identity {
+  background: linear-gradient(90deg, rgba(16,39,30,.95), rgba(16,39,30,.83) 32%, rgba(16,39,30,.06) 78%),
+              url("/images/alpine-atlas.webp") center 57% / cover;
+  color: #fffbee;
+  border-radius: 22px;
+  overflow: hidden;
+}
+.cs-home-grid {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  width: min(calc(100% - 3rem), 1480px);
+  margin: 1.5rem auto 0;
+  min-height: clamp(410px, 60vh, 660px);
+  padding: clamp(2rem, 5vw, 5rem);
+}
+.cs-home-left {width: min(100%, 540px)}
+.cs-home-title {
+  color: #fff9e9; font: 500 clamp(3rem, 5.9vw, 6rem)/.99 Georgia, serif;
+  letter-spacing: -.056em; max-width: 10ch;
+}
+.cs-home-lead {color: #ecf0dc; max-width: 36ch; line-height: 1.5}
+.cs-home-lead .cs-link-btn {color: white; text-decoration: underline}
+.cs-home-input-box {background: #fffdf5; color: #17382a; border-color: transparent}
+.cs-home-form .cs-imports-switch {background: #19382d; color: #fffbed; border: 1px solid #96a496; border-radius: 20px; padding: .35rem .75rem}
+.cs-home-topbar .cs-brand-wordmark, .cs-home-url-input {color: #183526}
+.atlas-samples {width: min(calc(100% - 3rem), 1480px); margin: 1.7rem auto 2.5rem}
+.atlas-samples h2 {font: 500 1.65rem Georgia,serif; margin-bottom: 1rem}
+.atlas-sample-grid {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem}
+.atlas-sample-grid button {
+  display: flex; align-items: center; text-align: left; gap: 1rem;
+  border: 1px solid var(--cs-border); border-radius: 16px; background: var(--cs-surface);
+  color: var(--cs-ink-strong); padding: 1.2rem;
+}
+.atlas-sample-grid button:hover {background: #e5ecdf; border-color: #95ae9b}
+.atlas-sample-grid svg:first-child {color: #456d55; flex: none}
+.atlas-sample-grid svg:last-child {margin-left: auto; flex: none}
+.atlas-sample-grid strong, .atlas-sample-grid small {display: block}
+.atlas-sample-grid small {color: var(--cs-ink-muted); margin-top: .25rem}
+.cs-workbench-shell[data-theme] .cs-u-identity {display: block; padding: clamp(1.3rem,3vw,3rem)}
+.cs-u-identity-main {max-width: min(100%, 52rem)}
+.cs-u-identity .cs-u-headline-block h1, .cs-u-identity .cs-u-headline-block h1 span {
+  font: 500 clamp(1.7rem,3.2vw,3.5rem)/1.1 Georgia,serif; color: #fff8e5; overflow-wrap: anywhere;
+}
+.cs-u-identity .cs-u-headline-block p {color: #fffbed; max-width: 52ch}
+.atlas-status {font: 500 .78rem var(--cs-mono); color: #f2d5a1}
+.atlas-metrics {display: flex; flex-wrap: wrap; gap: .9rem 2rem; margin: 0}
+.atlas-metrics div {display: flex; flex-direction: column-reverse}
+.atlas-metrics dt {font-size: .78rem}
+.atlas-metrics dd {margin: 0; font-size: 1.8rem; font-weight: 600; line-height: 1.2}
+.atlas-coverage {align-self: flex-start; padding: .4rem .85rem; border-radius: 2rem; background: #f5eacb; color: #234333; border: 0}
+.atlas-notes {border-block: 1px solid var(--cs-border); padding: .7rem .3rem}
+.atlas-notes summary {cursor: pointer; font-weight: 600; width: fit-content}
+.atlas-notes-body, .atlas-notes .cs-u-identity-aside {margin: 1rem 0}
+.atlas-notes .cs-u-identity-aside {display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.atlas-switch {align-self: flex-start; display: flex; max-width: 100%; overflow-x: auto; padding: 4px; background: var(--cs-soft-surface); border: 1px solid var(--cs-border); border-radius: 13px}
+.atlas-switch button {border: 0; padding: .45rem .85rem; border-radius: 9px; background: transparent; white-space: nowrap; color: var(--cs-ink-muted)}
+.atlas-switch button[aria-pressed="true"] {color: var(--cs-ink-strong); background: var(--cs-surface); box-shadow: 0 1px 5px #182d2325}
+.cs-u-section {background: var(--cs-surface); border-radius: 18px}
+.atlas-areas-only .cs-u-area-diagram {display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,220px),1fr)); gap: .7rem}
+.cs-u-area-card {min-height: 108px}
+.cs-u-area-card.is-selected {border-color: var(--cs-accent); box-shadow: none}
+@media(max-width: 720px) {
+  .cs-home-grid {width: calc(100% - 1.2rem); min-height: 400px; padding: 1.4rem}
+  .cs-home-grid, .cs-workbench-shell[data-theme] .cs-u-identity {background-image: linear-gradient(90deg,#152f26ee,#173327b0),url("/images/alpine-atlas.webp")}
+  .atlas-samples {width: calc(100% - 1.4rem)}
+  .atlas-sample-grid {grid-template-columns: 1fr; gap: .55rem}
+  .atlas-sample-grid button {padding: .85rem}
+  .atlas-metrics {display: grid; grid-template-columns: repeat(2,1fr)}
+  .atlas-switch button {padding-inline: .64rem}
+}
+
+/* Investigation canvas */
+.cs-canvas-wrapper {
+  --map-confirmed: #367658;
+  --map-candidate: #9b5b12;
+  --map-ambiguous: #b13956;
+}
+[data-theme="dark"] .cs-canvas-wrapper {
+  --map-confirmed: #83cba2;
+  --map-candidate: #edb66e;
+  --map-ambiguous: #f497ad;
+}
+.cs-canvas-wrapper .react-flow {
+  --xy-background-color: var(--cs-soft-surface);
+  --xy-controls-button-background-color: var(--cs-surface);
+  --xy-controls-button-color: var(--cs-ink);
+}
+.cs-flow-node {
+  background: var(--cs-surface);
+  border-color: var(--cs-border-strong);
+  border-left: 4px solid var(--layer);
+  border-radius: 13px;
+  box-shadow: 0 3px 8px #102c2014;
+  cursor: grab;
+}
+.react-flow__node.dragging .cs-flow-node, .cs-flow-node:active { cursor: grabbing }
+.cs-flow-node.is-selected, .cs-flow-node.is-trace-active {
+  border-color: var(--cs-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb,var(--cs-accent) 30%,transparent);
+}
+.cs-flow-node .cs-node-kind-pill {color: var(--cs-ink-muted)}
+.cs-flow-node-header {margin-bottom: 4px}
+.cs-flow-handle {background: var(--cs-surface)}
+.cs-edge-label {background: var(--cs-surface); border-radius: 1rem}
+.cs-edge-label--candidate {color: var(--map-candidate)}
+.cs-edge-label--ambiguous {color: var(--map-ambiguous)}
+.cs-edge-label.is-selected, .cs-edge-label:hover {background: var(--cs-ink-strong); color: var(--cs-surface)}
+.cs-canvas-legend {background: var(--cs-surface)}
+.cs-legend-line--confirmed {border-color: var(--map-confirmed)}
+.cs-legend-line--candidate {border-color: var(--map-candidate)}
+.cs-legend-line--ambiguous {border-color: var(--map-ambiguous)}
+.cs-map-reset {position: absolute; top: .6rem; right: .6rem; z-index: 5}
+.cs-map-flow {display: none; fill: none; stroke: var(--map-confirmed); stroke-width: 3.8; stroke-dasharray: 4 28; stroke-linecap: round; pointer-events: none}
+@media (prefers-reduced-motion: no-preference) {
+  .cs-canvas-wrapper.is-moving .cs-map-flow, .cs-map-flow.is-active {
+    display: block;
+    animation: cs-edge-flow 1s linear infinite;
+  }
+}
+
+@media (min-width: 981px) {
+  .cs-workbench-shell.is-graph-mode {height: 100dvh}
+  .is-graph-mode .cs-workbench-main {flex: 1 1 0; min-height: 0; height: auto}
+  .is-graph-mode .cs-ide-grid {grid-template-columns: clamp(155px, 13vw, 200px) minmax(0, 1fr) clamp(290px, 25vw, 370px)}
+}
+[data-theme="dark"] .cs-mobile-tabs,
+[data-theme="dark"] .cs-panel-heading {background: var(--cs-soft-surface)}
+[data-theme="dark"] .cs-tab-btn.is-active {background: var(--cs-surface)}

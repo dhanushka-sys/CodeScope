@@ -461,7 +461,7 @@ test.describe("CodeScope repository explorer", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await expect(page.locator(".cs-preview-pulse").first()).toHaveCSS("animation-name", "none");
+    await expect(page.getByTestId("analyze-repo-button")).toHaveCSS("transition-duration", "0s");
 
     await page.getByTestId("github-url-input").fill("https://github.com/codescope-fixtures/products");
     await page.getByTestId("analyze-repo-button").click();
@@ -503,6 +503,55 @@ test.describe("CodeScope repository explorer", () => {
 
     await page.getByTestId("nav-tab-coverage").click();
     await expect(page.getByTestId("cov-resolved-edges")).toHaveText("5");
+  });
+
+  test("moves map cards with their links and remembers each layout", async ({ page }) => {
+    await page.setViewportSize({ width: 1450, height: 920 });
+    await page.goto("/");
+    await page.getByTestId("sample-architecture").click();
+    const card = page.getByTestId("graph-node-component");
+    const wrapper = page.locator(".react-flow__node").filter({ has: card });
+    const position = () => wrapper.evaluate((el) => el.style.transform);
+    await expect(card).toBeVisible();
+    const start = await position();
+    const nodeId = await card.getAttribute("data-node-id");
+    const sample = JSON.parse(readFileSync(SAMPLE_JSON_PATH, "utf8"));
+    const edgeId = sample.analysis.edges.find((edge: { sourceId: string }) => edge.sourceId === nodeId).id;
+    const path = page.locator(`path.react-flow__edge-path[id="${edgeId}"]`);
+    const sourcePort = () => path.evaluate((el) => {
+      const point = (el as SVGPathElement).getPointAtLength(0);
+      return { x: point.x, y: point.y };
+    });
+    const before = await sourcePort();
+    const box = (await card.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 32, box.y + box.height / 2 + 44, { steps: 8 });
+    await expect.poll(position).not.toBe(start);
+    const pulse = page.locator(".cs-canvas-wrapper.is-moving .cs-map-flow").first();
+    await expect(pulse).toHaveCSS("animation-name", "cs-edge-flow");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(pulse).toHaveCSS("display", "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect.poll(async () => (await sourcePort()).y).toBeGreaterThan(before.y + 10);
+    await page.mouse.up();
+    const moved = await position();
+    await page.getByTestId("search-input").fill("listProducts");
+    await expect(card).toHaveCount(0);
+    await page.getByTestId("reset-filters-button").click();
+    await expect.poll(position).toBe(moved);
+
+    await page.getByRole("button", { name: "Wide lanes", exact: true }).click();
+    await expect.poll(position).toMatch(/^translate\(40px,\s*40px\)$/u);
+    await page.getByRole("button", { name: "Compact", exact: true }).click();
+    await expect.poll(position).toBe(moved);
+    await page.getByTestId("nav-tab-overview").click();
+    await page.getByTestId("nav-tab-architecture").click();
+    await expect.poll(position).toBe(moved);
+    await page.getByRole("button", { name: "Reset positions" }).click();
+    await expect.poll(position).toBe(start);
+    await expect.poll(async () => (await sourcePort()).x).toBeCloseTo(before.x, 1);
+    await expect.poll(async () => (await sourcePort()).y).toBeCloseTo(before.y, 1);
   });
 
   test("opens the bundled views directly and reloads the sample without a GitHub request", async ({ page }) => {
@@ -694,9 +743,10 @@ test.describe("CodeScope repository explorer", () => {
     // 1. Default Understand Workspace
     await expect(page.getByTestId("understand-workspace")).toBeVisible();
     await expect(page.getByTestId("project-identity-section")).toContainText("codescope-fixtures / products");
+    await page.getByText("Stack & analysis notes", { exact: true }).click();
     await expect(page.getByTestId("detected-frameworks-list")).toContainText("Express");
     await expect(page.getByTestId("detected-frameworks-list")).toContainText("Prisma");
-    await expect(page.getByTestId("summary-provenance-badge")).toContainText("Verified Static Analysis Summary");
+    await expect(page.getByTestId("summary-provenance-badge")).toContainText("Static analysis");
 
     // 2. Interactive Visual Application Map & Area Detail Drawer
     await page.getByTestId("app-area-card-product").click();
@@ -708,8 +758,11 @@ test.describe("CodeScope repository explorer", () => {
     await expect(page.getByTestId("ui-navigation-note")).toContainText("not runtime router navigation");
 
     // 3. Application Overview, Main Features Explorer & Getting Started Guide
+    await page.getByRole("button", { name: "Layers", exact: true }).click();
     await expect(page.getByTestId("application-overview-layers")).toContainText("Frontend");
+    await page.getByRole("button", { name: "Features", exact: true }).click();
     await expect(page.getByTestId("main-features-explorer")).toContainText("Product Catalog");
+    await page.getByRole("button", { name: "Start reading", exact: true }).click();
     await expect(page.getByTestId("getting-started-guide")).toContainText("app/page.tsx");
     await expect(page.getByTestId("getting-started-guide")).toContainText("prisma/schema.prisma");
 

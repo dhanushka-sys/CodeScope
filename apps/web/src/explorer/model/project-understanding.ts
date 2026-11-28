@@ -72,7 +72,7 @@ export interface FunctionalAreaNode {
   readonly allNodeIds: readonly string[];
   readonly unresolved: readonly UnresolvedConnection[];
   readonly representativeFiles: readonly string[];
-  readonly confidenceLabel: "Confirmed Flow" | "Partial Wiring" | "Static Grouping";
+  readonly confidenceLabel: "Resolved links" | "Partial Wiring" | "Static Grouping";
 }
 
 export interface FunctionalAreaConnection {
@@ -169,29 +169,28 @@ const DOMAIN_DICTIONARY: Readonly<
     {
       readonly title: string;
       readonly iconKey: FunctionalAreaNode["iconKey"];
-      readonly summaryHint: string;
     }
   >
 > = {
-  auth: { title: "Authentication & Access", iconKey: "auth", summaryHint: "sign-in, session, or token endpoints" },
-  session: { title: "Session Management", iconKey: "auth", summaryHint: "session state and verification flows" },
-  account: { title: "Accounts", iconKey: "users", summaryHint: "account settings or access management" },
-  user: { title: "User Management", iconKey: "users", summaryHint: "user profiles and user records" },
-  users: { title: "User Management", iconKey: "users", summaryHint: "user profiles and user records" },
-  product: { title: "Product Catalog", iconKey: "commerce", summaryHint: "product listings and catalog operations" },
-  products: { title: "Product Catalog", iconKey: "commerce", summaryHint: "product listings and catalog operations" },
-  order: { title: "Order Management", iconKey: "commerce", summaryHint: "order creation and order tracking" },
-  orders: { title: "Order Management", iconKey: "commerce", summaryHint: "order creation and order tracking" },
-  cart: { title: "Shopping Cart", iconKey: "commerce", summaryHint: "cart state and checkout preparation" },
-  payment: { title: "Payments & Billing", iconKey: "commerce", summaryHint: "payment processing and billing routes" },
-  payments: { title: "Payments & Billing", iconKey: "commerce", summaryHint: "payment processing and billing routes" },
-  inventory: { title: "Inventory Management", iconKey: "commerce", summaryHint: "stock tracking and inventory updates" },
-  report: { title: "Reporting & Analytics", iconKey: "analytics", summaryHint: "reporting metrics and aggregations" },
-  reports: { title: "Reporting & Analytics", iconKey: "analytics", summaryHint: "reporting metrics and aggregations" },
-  analytics: { title: "Analytics & Telemetry", iconKey: "analytics", summaryHint: "analytics tracking and dashboards" },
-  dashboard: { title: "Dashboard", iconKey: "ui", summaryHint: "primary summary screens and widgets" },
-  health: { title: "Health & Status", iconKey: "health", summaryHint: "service health and readiness checks" },
-  status: { title: "Health & Status", iconKey: "health", summaryHint: "service status diagnostics" },
+  auth: { title: "Authentication & Access", iconKey: "auth" },
+  session: { title: "Session Management", iconKey: "auth" },
+  account: { title: "Accounts", iconKey: "users" },
+  user: { title: "User Management", iconKey: "users" },
+  users: { title: "User Management", iconKey: "users" },
+  product: { title: "Product Catalog", iconKey: "commerce" },
+  products: { title: "Product Catalog", iconKey: "commerce" },
+  order: { title: "Order Management", iconKey: "commerce" },
+  orders: { title: "Order Management", iconKey: "commerce" },
+  cart: { title: "Shopping Cart", iconKey: "commerce" },
+  payment: { title: "Payments & Billing", iconKey: "commerce" },
+  payments: { title: "Payments & Billing", iconKey: "commerce" },
+  inventory: { title: "Inventory Management", iconKey: "commerce" },
+  report: { title: "Reporting & Analytics", iconKey: "analytics" },
+  reports: { title: "Reporting & Analytics", iconKey: "analytics" },
+  analytics: { title: "Analytics & Telemetry", iconKey: "analytics" },
+  dashboard: { title: "Dashboard", iconKey: "ui" },
+  health: { title: "Health & Status", iconKey: "health" },
+  status: { title: "Health & Status", iconKey: "health" },
 };
 
 function singularizeStem(raw: string): string {
@@ -258,7 +257,6 @@ function resolveDomainMeta(stem: string) {
   return {
     title: titleCaseToken(stem) || "Core Application",
     iconKey: "module" as const,
-    summaryHint: "source-verified handlers and components",
   };
 }
 
@@ -417,7 +415,7 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
   }
   if (dataset.result.unresolved.length > 0) {
     uncertaintyNotes.push(
-      `${dataset.result.unresolved.length} frontend or client call(s) use dynamic/relative URLs or targets outside the snapshot.`,
+      `${dataset.result.unresolved.length} connection(s) could not be resolved in this snapshot.`,
     );
   }
   if (!description) {
@@ -433,41 +431,17 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
 
   const statusLabel =
     statusTone === "complete"
-      ? "Verified Full-Stack Evidence"
+      ? "Resolved static links"
       : statusTone === "partial"
-        ? "Partial Static Coverage"
-        : "Limited Trace Signals";
+        ? "Partial evidence"
+        : "Limited evidence";
 
-  // Build plain-English evidence-strict summary
-  const summaryParts: string[] = [];
-  const techList = frameworks.slice(0, 4).map((f) => f.name).join(", ");
-  summaryParts.push(
-    techList
-      ? `${dataset.repository.owner}/${dataset.repository.name} is structured as a ${appType} using ${techList}.`
-      : `${dataset.repository.owner}/${dataset.repository.name} is an analyzed repository snapshot containing ${coverage.totals.snapshotFiles} retained file(s).`,
-  );
-  if (description) {
-    summaryParts.push(description.endsWith(".") ? description : `${description}.`);
-  }
-  if (nodes.length > 0) {
-    const pieces: string[] = [];
-    if (components.length > 0) pieces.push(`${components.length} frontend component${components.length === 1 ? "" : "s"}`);
-    if (routes.length > 0) pieces.push(`${routes.length} HTTP endpoint${routes.length === 1 ? "" : "s"}`);
-    if (services.length + handlers.length > 0) {
-      pieces.push(`${services.length + handlers.length} backend handler/service unit${services.length + handlers.length === 1 ? "" : "s"}`);
-    }
-    if (prismaModels.length > 0) pieces.push(`${prismaModels.length} database model${prismaModels.length === 1 ? "" : "s"}`);
-    if (pieces.length > 0) {
-      summaryParts.push(`Static AST evidence confirms ${pieces.join(", ")}.`);
-    }
-  } else {
-    summaryParts.push(
-      "Insufficient Next.js, Express, or Prisma entrypoint evidence was found to construct an end-to-end runtime application flow.",
-    );
-  }
+  const plainEnglishSummary = nodes.length
+    ? `Detected ${components.length} UI components, ${routes.length} routes, and ${prismaModels.length} database models.`
+    : "No supported application symbols were detected in this snapshot.";
 
   // Group non-file application nodes into Functional Areas using connected request components
-  const flowEdges = edges.filter((edge) => edge.relationship !== "imports" && edge.relationship !== "relates");
+  const flowEdges = edges.filter((edge) => edge.resolution === "resolved" && edge.relationship !== "imports" && edge.relationship !== "relates");
   const appNodes = nodes.filter((node) => node.kind !== "file");
 
   const adj = new Map<string, Set<string>>();
@@ -486,8 +460,8 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
     const queue = [node.id];
     const cluster: GraphNode[] = [];
     visited.add(node.id);
-    while (queue.length > 0) {
-      const currentId = queue.shift()!;
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      const currentId = queue[cursor]!;
       const currentNode = dataset.indexes.nodesById.get(currentId);
       if (currentNode) cluster.push(currentNode);
       for (const nextId of adj.get(currentId) ?? []) {
@@ -591,7 +565,7 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
 
       const confidenceLabel: FunctionalAreaNode["confidenceLabel"] =
         relationshipKind === "confirmed-request"
-          ? "Confirmed Flow"
+          ? "Resolved links"
           : relationshipKind === "confirmed-render" || (areaRoutes.length > 0 && calls.length > 0)
             ? "Partial Wiring"
             : "Static Grouping";
@@ -609,7 +583,7 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
         iconKey: meta.iconKey,
         description:
           descBits.length > 0
-            ? `Connects ${descBits.join(", ")} around ${meta.summaryHint}.`
+            ? `Detected ${descBits.join(", ")}.`
             : `Groups extracted symbols in the ${meta.title} scope.`,
         relationshipKind,
         relationshipNote:
@@ -646,15 +620,14 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
     if (!sourceAreaId || !targetAreaId || sourceAreaId === targetAreaId) continue;
 
     const classification: RelationshipClassification =
-      edge.relationship === "imports"
+      edge.resolution !== "resolved" ? "unknown"
+      : edge.relationship === "imports"
         ? "static-import"
         : edge.relationship === "renders"
           ? "confirmed-render"
           : edge.relationship === "relates"
             ? "inferred-grouping"
-            : edge.resolution === "resolved"
-              ? "confirmed-request"
-              : "unknown";
+            : "confirmed-request";
 
     const key = `${sourceAreaId}->${targetAreaId}:${classification}`;
     const existing = areaEdgeBuckets.get(key);
@@ -687,7 +660,8 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
   // Application Overview Layer Summary
   const callerLinkedRouteCount = routes.filter((route) =>
     (dataset.indexes.incomingEdgesByNodeId.get(route.id) ?? []).some(
-      (edge) => edge.relationship === "calls" && edge.resolution === "resolved",
+      (edge) => edge.relationship === "calls" && edge.resolution === "resolved" &&
+        dataset.indexes.nodesById.get(edge.sourceId)?.kind === "api-call",
     ),
   ).length;
   const schemaRelationsCount = edges.filter((edge) => edge.relationship === "relates").length;
@@ -737,7 +711,7 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
   const features: DetectedFeature[] = areas
     .filter((area) => area.allNodeIds.length > 0)
     .map((area) => {
-      const apiEndpoints = [...area.backendComponents.filter((n) => n.kind === "route"), ...area.apiConnections];
+      const apiEndpoints = area.backendComponents.filter((n) => n.kind === "route");
       const logicUnits = area.backendComponents.filter((n) => n.kind !== "route");
       const gaps: string[] = [];
 
@@ -761,19 +735,17 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
             ? "partial"
             : "inferred";
 
-      const featureApiRoutes = area.backendComponents.filter((n): n is GraphNode<Route> => n.kind === "route");
-
       return {
         id: `feature:${area.slug}`,
         name: area.title,
         description:
-          featureApiRoutes.length > 0
-            ? `Handles ${featureApiRoutes.map((r) => r.label).slice(0, 3).join(", ")}${area.databaseModels.length > 0 ? ` backed by ${area.databaseModels.map((m) => m.label).join(", ")}` : ""}.`
+          apiEndpoints.length > 0
+            ? `Detected routes: ${apiEndpoints.map((r) => r.label).slice(0, 3).join(", ")}.`
             : area.description,
         confidence,
         confidenceText:
           confidence === "confirmed"
-            ? "Confirmed AST flow"
+            ? "Resolved code links"
             : confidence === "partial"
               ? "Partial static evidence"
               : "Single-layer signal only",
@@ -922,7 +894,7 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
         unresolvedCount: dataset.result.unresolved.length,
         uncertaintyNotes,
       },
-      plainEnglishSummary: summaryParts.join(" "),
+      plainEnglishSummary,
     },
     applicationMap: {
       areas,

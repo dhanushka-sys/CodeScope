@@ -22,8 +22,7 @@ export function ExploreJourneysWorkspace({
 
   const filteredJourneys = useMemo(() => {
     if (areaFilter === "all") return catalog.journeys;
-    const matches = catalog.journeys.filter((journey) => journey.areaId === areaFilter);
-    return matches.length > 0 ? matches : catalog.journeys;
+    return catalog.journeys.filter((journey) => journey.areaId === areaFilter);
   }, [catalog.journeys, areaFilter]);
 
   const [selectedJourneyId, setSelectedJourneyId] = useState<string | null>(
@@ -42,18 +41,14 @@ export function ExploreJourneysWorkspace({
     <div className="cs-explore-page" data-testid="explore-journeys-view">
       <header className="cs-u-section-header">
         <div>
-          <span className="cs-u-eyebrow">USER JOURNEY EXPLORER</span>
-          <h1>Interactive End-to-End Request Journeys</h1>
-          <p className="cs-muted cs-small">
-            Follow how screens, API calls, Express routes, middleware, services, and database models connect — strictly grounded in static analysis.
-          </p>
+          <h1>Request flows</h1>
         </div>
       </header>
 
       <div className="cs-u-uncertainty-box" role="note" data-testid="journey-limitation-notice">
         <ExplorerIcon name="alert" size={16} />
         <div>
-          <strong>UI Navigation Reconstruction Boundary</strong>
+          <strong>Trace scope</strong>
           <p>{catalog.limitationSummary}</p>
         </div>
       </div>
@@ -87,11 +82,11 @@ export function ExploreJourneysWorkspace({
         </div>
       ) : null}
 
-      {catalog.journeys.length === 0 ? (
+      {filteredJourneys.length === 0 ? (
         <div className="cs-u-empty-card">
-          <h3>No End-to-End User Journeys Reconstructed</h3>
+          <h3>No request flows found</h3>
           <p>
-            Static analysis did not find resolvable Next.js component entries or Express HTTP routes in this snapshot. Missing UI router transitions or external backend frameworks are never fabricated.
+            {areaFilter === "all" ? "No supported entry points were found in this snapshot." : "Choose All areas to see flows elsewhere in this repository."}
           </p>
         </div>
       ) : (

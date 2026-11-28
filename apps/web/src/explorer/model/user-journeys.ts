@@ -65,7 +65,7 @@ function stageMetaForNode(node: GraphNode): { stage: JourneyStepStage; stageLabe
 function describeNodeStep(node: GraphNode): string {
   switch (node.kind) {
     case "component":
-      return `React/Next component "${node.label}" executes on this screen or entry point.`;
+      return `Component defined in ${node.source.path}.`;
     case "api-call":
       return `Calls ${node.method ?? "HTTP"} ${node.destination ?? "(dynamic destination)"} inside ${node.enclosingSymbol}.`;
     case "route":
@@ -77,18 +77,10 @@ function describeNodeStep(node: GraphNode): string {
     case "service":
       return `Invokes backend function "${node.label}".`;
     case "prisma-model":
-      return `Reads or writes PostgreSQL data via Prisma model "${node.modelName}".`;
+      return `Prisma model defined in ${node.source.path}.`;
     default:
       return `Source symbol "${node.label}".`;
   }
-}
-
-function findAreaForNode(
-  understanding: ProjectUnderstandingModel,
-  nodeId: string,
-): { areaId: string; areaTitle: string } {
-  const area = understanding.applicationMap.areas.find((a) => a.allNodeIds.includes(nodeId));
-  return area ? { areaId: area.id, areaTitle: area.title } : { areaId: "area:general", areaTitle: "Application Core" };
 }
 
 /**
@@ -100,6 +92,12 @@ export function buildUserJourneys(
   understanding: ProjectUnderstandingModel,
 ): UserJourneyCatalog {
   const journeys: UserJourney[] = [];
+  const areaByNode = new Map<string, { areaId: string; areaTitle: string }>();
+  const generalArea = { areaId: "area:general", areaTitle: "Application Core" };
+  for (const area of understanding.applicationMap.areas) {
+    const info = { areaId: area.id, areaTitle: area.title };
+    for (const id of area.allNodeIds) areaByNode.set(id, info);
+  }
   const hasUiNavigationGraph = dataset.result.edges.some(
     (edge) => edge.relationship === "renders" && edge.resolution === "resolved",
   );
@@ -208,7 +206,7 @@ export function buildUserJourneys(
 
   // 1. Start from every Frontend component entrypoint
   for (const component of components) {
-    const { areaId, areaTitle } = findAreaForNode(understanding, component.id);
+    const { areaId, areaTitle } = areaByNode.get(component.id) ?? generalArea;
     const ghLink = buildGitHubSourceLink(dataset.repository, component.source);
     const steps: UserJourneyStep[] = [
       {
@@ -284,7 +282,7 @@ export function buildUserJourneys(
   );
 
   for (const entry of remainingEntries) {
-    const { areaId, areaTitle } = findAreaForNode(understanding, entry.id);
+    const { areaId, areaTitle } = areaByNode.get(entry.id) ?? generalArea;
     const ghLink = buildGitHubSourceLink(dataset.repository, entry.source);
     const { stage, stageLabel } = stageMetaForNode(entry);
     const steps: UserJourneyStep[] = [
@@ -337,7 +335,7 @@ export function buildUserJourneys(
     journeys,
     hasUiNavigationGraph,
     limitationSummary: hasUiNavigationGraph
-      ? "Static JSX render relationships were detected between components, though runtime client-side router transitions and button click state still depend on runtime execution."
-      : "No inter-screen UI click or router navigation links can be reconstructed statically from this snapshot; journeys show verified code execution and HTTP request chains only.",
+      ? "Component render links were detected. Runtime router navigation is outside the scan."
+      : "These flows show static code links. Runtime router navigation is outside the scan.",
   };
 }

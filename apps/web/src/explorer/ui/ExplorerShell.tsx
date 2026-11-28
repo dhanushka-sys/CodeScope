@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
 import "@xyflow/react/dist/style.css";
 import "./explorer.css";
 import type { AnalysisDataSource, AssociatedGraphItem, ExplorerDataset, VisualEdgeStatus } from "../data/types";
+import type { XYPosition } from "@xyflow/react";
 import type { GitHubAccessibleRepository } from "@codescope/analysis-engine";
 import { loadExplorerDataset } from "../data/adapter";
 import { createGitHubRepositoryDataSource, GitHubAnalysisRequestError } from "../data/loader";
@@ -14,14 +16,13 @@ import { InvalidGitHubUrlError } from "../model/github-url";
 import {
   ARCHITECTURE_LAYERS,
   filterProjectedGraph,
-  LAYER_META_BY_KIND,
   projectArchitectureGraph,
   type NodeLayerKind,
 } from "../model/graph-projection";
 import { buildProjectUnderstanding } from "../model/project-understanding";
 import { buildUserJourneys } from "../model/user-journeys";
 import { traceRequestFromEntry } from "../model/request-trace";
-import { ArchitectureGraphCanvas } from "./ArchitectureGraphCanvas";
+
 import { ArchitectureOverview } from "./ArchitectureOverview";
 import { CoverageDashboard } from "./CoverageDashboard";
 import { DatabaseExplorer } from "./DatabaseExplorer";
@@ -38,6 +39,11 @@ import { SimpleOverview, SnapshotMetrics } from "./RepositoryOverview";
 import { RepositoryStart, type SampleView } from "./RepositoryStart";
 import { RequestTracePanel } from "./RequestTracePanel";
 import { UnderstandWorkspace } from "./UnderstandWorkspace";
+
+const ArchitectureGraphCanvas = dynamic(
+  () => import("./ArchitectureGraphCanvas").then((module) => module.ArchitectureGraphCanvas),
+  { loading: () => <p role="status">Loading map…</p> },
+);
 
 const EXPERIENCES = [
   { id: "understand", label: "Understand", subtitle: "Overview, map & guide" },
@@ -378,13 +384,16 @@ export function ExplorerShell() {
     }
   }, [analyzeGitHubRepo, loadBundledDemoSnapshot]);
 
+  const graphView = primaryView === "architecture" || primaryView === "trace";
+  const needsUnderstanding = primaryView === "understand" || primaryView === "explore";
+  const needsJourneys = primaryView === "explore";
   const understandingModel = useMemo(() => {
-    return dataset ? buildProjectUnderstanding(dataset) : null;
-  }, [dataset]);
+    return dataset && needsUnderstanding ? buildProjectUnderstanding(dataset) : null;
+  }, [dataset, needsUnderstanding]);
 
   const journeyCatalog = useMemo(() => {
-    return dataset && understandingModel ? buildUserJourneys(dataset, understandingModel) : null;
-  }, [dataset, understandingModel]);
+    return dataset && needsJourneys && understandingModel ? buildUserJourneys(dataset, understandingModel) : null;
+  }, [dataset, needsJourneys, understandingModel]);
 
   const handleAnalyzeSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -404,9 +413,14 @@ export function ExplorerShell() {
     analyzeGitHubRepo(repoUrlInput, includeImports);
   };
 
+  const graphLayout = verticalGraph ? "vertical" : layoutPref;
+  const savedCardPositions = useMemo(() => {
+    return { compact: new Map<string, XYPosition>(), horizontal: new Map<string, XYPosition>(), vertical: new Map<string, XYPosition>() };
+  }, [dataset]);
+
   const projectedGraph = useMemo(() => {
-    return dataset ? projectArchitectureGraph(dataset, verticalGraph ? "vertical" : layoutPref) : null;
-  }, [dataset, verticalGraph, layoutPref]);
+    return dataset && graphView ? projectArchitectureGraph(dataset, graphLayout) : null;
+  }, [dataset, graphView, graphLayout]);
 
   const filteredGraph = useMemo(() => {
     if (!projectedGraph) return null;
@@ -526,8 +540,6 @@ export function ExplorerShell() {
     searchQuery.trim().length > 0 ||
     enabledLayers.size !== ARCHITECTURE_LAYERS.length ||
     enabledEdgeStatuses.size !== ALL_EDGE_STATUSES.length;
-
-  const graphView = primaryView === "architecture" || primaryView === "trace";
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
@@ -747,6 +759,7 @@ export function ExplorerShell() {
       <main className={`cs-workbench-main ${graphView ? "is-full-height" : ""}`}>
         {primaryView === "understand" && understandingModel ? (
           <UnderstandWorkspace
+            key={`${dataset.repository.id}:${dataset.repository.commitSha}:${dataset.result.edges.length}`}
             dataset={dataset}
             model={understandingModel}
             onExploreArea={(areaId) => {
@@ -826,7 +839,7 @@ export function ExplorerShell() {
               <CoverageDashboard dataset={dataset} onNavigateGraphItem={navigateFromCoverage} />
             </section>
           </div>
-        ) : filteredGraph ? (
+        ) : filteredGraph && projectedGraph ? (
           <div className={`cs-ide-workbench ${primaryView === "trace" ? "is-trace" : ""}`}>
             {/* Toolbar Bar above Graph + Inspector */}
             <div className="cs-graph-toolbar">
@@ -970,7 +983,9 @@ export function ExplorerShell() {
                 aria-label="Architecture Graph"
               >
                 <ArchitectureGraphCanvas
-                  key={`${dataset.repository.id}:${dataset.repository.commitSha}:${verticalGraph}:${layoutPref}`}
+                  key={`${dataset.repository.id}:${dataset.repository.commitSha}`}
+                  projectedNodes={projectedGraph.nodes}
+                  savedPositions={savedCardPositions[graphLayout]}
                   vertical={verticalGraph}
                   filtered={filteredGraph}
                   selectedNodeId={selectedNodeId}
@@ -1033,28 +1048,7 @@ export function ExplorerShell() {
                   ) : (
                     <div className="cs-inspector-empty" data-testid="inspector-empty">
                       <h2>Select a node or edge</h2>
-                      <p className="cs-muted cs-small">
-                        Inspect source file paths, UTF-16 ranges, middleware order, and outgoing/incoming connections.
-                      </p>
-                      <div className="cs-quick-jump">
-                        <h3>Quick Jump ({filteredGraph.visibleNodes.length} visible)</h3>
-                        <ul className="cs-quick-jump-list">
-                          {filteredGraph.visibleNodes.slice(0, 14).map((item) => (
-                            <li key={item.id}>
-                              <button
-                                type="button"
-                                className="cs-quick-jump-btn"
-                                onClick={() => selectNode(item.id)}
-                              >
-                                <span className="cs-badge cs-badge-neutral">
-                                  {LAYER_META_BY_KIND[item.kind].label}
-                                </span>
-                                <span>{item.node.label}</span>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                      <p className="cs-muted cs-small">Drag cards to arrange the map. Select a card or link to inspect its source.</p>
                     </div>
                   )}
                 </div>

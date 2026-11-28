@@ -6,7 +6,6 @@ import { LayerShapeIcon } from "./LayerShapeIcon";
 
 export interface ArchitectureNodeData extends Record<string, unknown> {
   readonly graphNode: GraphNode;
-  readonly subtitle: string;
   readonly unresolvedConnections: readonly UnresolvedConnection[];
   readonly traceState: "none" | "active" | "dimmed";
   readonly onSelectUnresolved?: (nodeId: string) => void;
@@ -40,15 +39,6 @@ function ArchitectureNodeComponent({ data, selected, sourcePosition, targetPosit
           <LayerShapeIcon kind={graphNode.kind} />
           <span>{meta.label}</span>
         </span>
-        {graphNode.kind === "route" ? (
-          <span className="cs-method-chip">{graphNode.method}</span>
-        ) : graphNode.kind === "api-call" && graphNode.method ? (
-          <span className="cs-method-chip">{graphNode.method}</span>
-        ) : graphNode.kind === "prisma-model" && graphNode.mappedTable ? (
-          <span className="cs-method-chip">DB</span>
-        ) : (
-          <span className="cs-coord-chip">L{graphNode.source.range.start.line}</span>
-        )}
       </div>
 
       <div className="cs-flow-node-title" title={graphNode.label}>

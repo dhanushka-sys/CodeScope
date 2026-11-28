@@ -1,5 +1,8 @@
 :root {
   color-scheme: light;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --cs-space-1: 0.25rem;
   --cs-space-2: 0.5rem;
   --cs-space-3: 0.75rem;

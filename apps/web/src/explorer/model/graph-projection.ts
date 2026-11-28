@@ -183,7 +183,7 @@ export function projectArchitectureGraph(dataset: ExplorerDataset, layout: "hori
     for (const edge of edges) {
       const source = dataset.indexes.nodesById.get(edge.sourceId);
       const target = dataset.indexes.nodesById.get(edge.targetId);
-      if (source?.kind === "service" && target?.kind === "service" && source.id !== target.id) {
+      if (edge.resolution === "resolved" && edge.relationship === "calls" && source?.kind === "service" && target?.kind === "service" && source.id !== target.id) {
         const nextDepth = Math.min((serviceDepth.get(source.id) ?? 0) + 1, 3);
         if (nextDepth > (serviceDepth.get(target.id) ?? 0)) {
           serviceDepth.set(target.id, nextDepth);
@@ -261,7 +261,7 @@ export function projectArchitectureGraph(dataset: ExplorerDataset, layout: "hori
   const folded = layout === "compact" && orderedIds.length >= 4 && orderedIds.length === nodes.length &&
     edges.length === nodes.length - 1 && orderedIds.slice(1).every((id, i) => {
       const incoming = dataset.indexes.incomingEdgesByNodeId.get(id);
-      return incoming?.length === 1 && incoming[0]?.sourceId === orderedIds[i];
+      return incoming?.length === 1 && incoming[0]?.resolution === "resolved" && incoming[0].sourceId === orderedIds[i];
     });
   const projectedNodes: ProjectedNode[] = [];
   const projectedNodesById = new Map<string, ProjectedNode>();

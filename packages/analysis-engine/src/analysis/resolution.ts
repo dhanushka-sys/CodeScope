@@ -30,12 +30,10 @@ function referenceKey(reference: SourceReference): string {
   return `${reference.fileId}:${reference.range.start.offset}:${reference.range.end.offset}`;
 }
 
-function pathMatches(path: string, pattern: string): boolean {
-  const split = (value: string) => value.toLowerCase().replace(/\/$/u, "").split("/");
-  const actual = split(path);
-  const expected = split(pattern);
-  return actual.length === expected.length && expected.every((segment, offset) =>
-    /^:[a-z_][a-z0-9_]*$/u.test(segment) ? Boolean(actual[offset]) : actual[offset] === segment);
+const routeParameter = /^:[a-z_][a-z0-9_]*$/u;
+
+function normalizedPath(path: string): string {
+  return path.toLowerCase().replace(/\/$/u, "");
 }
 
 function absoluteHttpUrl(value: string): URL | undefined {
@@ -77,6 +75,24 @@ export function resolveConnections(
     kind: "route", label: `${fact.method} ${fact.path}`, source: fact.source, method: fact.method,
     routePath: fact.path, mountContext: fact.mountKey, registrationKey: fact.registrationKey,
   }) }));
+  // Literal routes use an exact lookup. Only parameterized routes of the same depth need matching.
+  const literalRoutes = new Map<string, typeof mounted>();
+  const parameterRoutes = new Map<number, { route: typeof mounted[number]; segments: string[] }[]>();
+  const registrationOrder = new Map(mounted.map((route, order) => [route, order]));
+  for (const route of mounted) {
+    if (!route.fact.pathCertain) continue;
+    const path = normalizedPath(route.fact.path);
+    const segments = path.split("/");
+    if (segments.some((part) => routeParameter.test(part))) {
+      const group = parameterRoutes.get(segments.length) ?? [];
+      group.push({ route, segments });
+      parameterRoutes.set(segments.length, group);
+    } else {
+      const group = literalRoutes.get(path) ?? [];
+      group.push(route);
+      literalRoutes.set(path, group);
+    }
+  }
   const models = new Map(prisma.models.map((model) => [model, addNode(model)]));
   const operations = new Map<Callable, typeof prisma.operations[number][]>();
   const frontendVisited = new Set<string>();
@@ -135,8 +151,17 @@ export function resolveConnections(
       unresolvedCall(source, fetch.evidence, "Fetch has no absolute HTTP origin supported by the snapshot. Relative URLs and rewrites are unresolved.");
       return;
     }
-    const matches = mounted.flatMap(({ fact, node }) => {
-      if (!fact.pathCertain || (fact.method !== fetch.method && fact.method !== "ALL") || !pathMatches(url.pathname, fact.path)) return [];
+    const path = normalizedPath(url.pathname);
+    const parts = path.split("/");
+    const candidates = [...(literalRoutes.get(path) ?? [])];
+    for (const { route, segments } of parameterRoutes.get(parts.length) ?? []) {
+      if (segments.every((part, i) => routeParameter.test(part) ? Boolean(parts[i]) : part === parts[i])) {
+        candidates.push(route);
+      }
+    }
+    candidates.sort((a, b) => registrationOrder.get(a)! - registrationOrder.get(b)!);
+    const matches = candidates.flatMap(({ fact, node }) => {
+      if (fact.method !== fetch.method && fact.method !== "ALL") return [];
       const origins = fact.origins.filter(({ origin }) => absoluteHttpUrl(origin)?.origin === url.origin);
       return origins.length ? [{ fact, node, origins }] : [];
     });

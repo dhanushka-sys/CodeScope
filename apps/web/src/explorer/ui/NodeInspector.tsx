@@ -52,18 +52,18 @@ function confidenceSummary(
   outgoing: readonly GraphEdge[],
   unresolvedCount: number,
 ): string {
-  const all = [...incoming, ...outgoing];
+  const all = [...new Set([...incoming, ...outgoing])];
   if (all.length === 0 && unresolvedCount === 0) {
-    return "No connected edges or unresolved calls recorded for this node.";
+    return "No recorded connections.";
   }
   const confirmed = all.filter((edge) => edge.resolution === "resolved").length;
   const candidate = all.filter((edge) => edge.resolution === "candidate" && !edge.candidateReason).length;
   const ambiguous = all.filter((edge) => edge.resolution === "candidate" && Boolean(edge.candidateReason)).length;
   const parts: string[] = [];
-  if (confirmed > 0) parts.push(`${confirmed} confirmed (high confidence)`);
-  if (candidate > 0) parts.push(`${candidate} candidate (medium/low confidence)`);
-  if (ambiguous > 0) parts.push(`${ambiguous} ambiguous candidate`);
-  if (unresolvedCount > 0) parts.push(`${unresolvedCount} unresolved outgoing callout${unresolvedCount > 1 ? "s" : ""}`);
+  if (confirmed > 0) parts.push(`${confirmed} confirmed`);
+  if (candidate > 0) parts.push(`${candidate} candidate`);
+  if (ambiguous > 0) parts.push(`${ambiguous} ambiguous`);
+  if (unresolvedCount > 0) parts.push(`${unresolvedCount} unresolved`);
   return parts.join(" · ");
 }
 
@@ -128,9 +128,6 @@ export function NodeInspector({
       {unresolved.length > 0 ? (
         <section className="cs-section">
           <h3>Unresolved Connections ({unresolved.length})</h3>
-          <p className="cs-muted cs-small">
-            These calls have no resolved destination.
-          </p>
           <ul className="cs-connection-list">
             {unresolved.map((item, idx) => (
               <li key={idx} className="cs-unresolved-detail-card" data-testid="unresolved-detail-card">
@@ -196,7 +193,7 @@ export function NodeInspector({
       ) : null}
 
       <section className="cs-section">
-        <h3>Related Connections ({incoming.length + outgoing.length})</h3>
+        <h3>Connections</h3>
         {incoming.length + outgoing.length === 0 ? (
           <p className="cs-muted cs-small">No graph edges connect to this node.</p>
         ) : (
@@ -214,7 +211,6 @@ export function NodeInspector({
                           <span className={`cs-badge cs-badge-${visualStatus}`}>
                             {edgeVisualStatusLabel(visualStatus)} · {edge.relationship}
                           </span>
-                          <span className="cs-tiny cs-muted">confidence: {edge.confidence}</span>
                         </div>
                         <div className="cs-connection-actions">
                           <button type="button" className="cs-link-btn" onClick={() => onSelectEdge(edge.id)}>
@@ -241,7 +237,6 @@ export function NodeInspector({
                           <span className={`cs-badge cs-badge-${visualStatus}`}>
                             {edgeVisualStatusLabel(visualStatus)} · {edge.relationship}
                           </span>
-                          <span className="cs-tiny cs-muted">confidence: {edge.confidence}</span>
                         </div>
                         <div className="cs-connection-actions">
                           <button type="button" className="cs-link-btn" onClick={() => onSelectEdge(edge.id)}>
@@ -290,10 +285,6 @@ export function NodeInspector({
               <dd className="cs-mono cs-small">{item.value}</dd>
             </div>
           ))}
-          <div>
-            <dt>Confidence Summary</dt>
-            <dd>{confidenceSummary(incoming, outgoing, unresolved.length)}</dd>
-          </div>
         </dl>
       </details>
 

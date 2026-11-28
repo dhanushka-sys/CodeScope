@@ -57,28 +57,8 @@ function ArchitectureEdgeComponent({
   const relationship = data?.graphEdge.relationship ?? "calls";
   const traceState = data?.traceState ?? "none";
 
-  const strokeColor =
-    visualStatus === "confirmed"
-      ? selected || traceState === "active"
-        ? "#8495ff"
-        : "#7189ff"
-      : visualStatus === "ambiguous"
-        ? selected
-          ? "#9f1239"
-          : "#be123c"
-        : selected
-          ? "#92400e"
-          : "#b45309";
-
-  const strokeDasharray =
-    visualStatus === "confirmed"
-      ? traceState === "active"
-        ? "10 6"
-        : undefined
-      : visualStatus === "candidate"
-        ? "7 5"
-        : "2 5";
-
+  const strokeColor = `var(--map-${visualStatus})`;
+  const strokeDasharray = visualStatus === "candidate" ? "7 5" : visualStatus === "ambiguous" ? "2 5" : undefined;
   const strokeWidth = selected || traceState === "active" ? 2.6 : 1.75;
   const opacity = traceState === "dimmed" ? 0.25 : 1;
 
@@ -88,7 +68,6 @@ function ArchitectureEdgeComponent({
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
-        className={traceState === "active" ? "cs-trace-edge-animated" : undefined}
         style={{
           stroke: strokeColor,
           strokeWidth,
@@ -97,6 +76,13 @@ function ArchitectureEdgeComponent({
           opacity,
         }}
       />
+      {visualStatus === "confirmed" && traceState !== "dimmed" && (
+        <path
+          d={edgePath}
+          className={`cs-map-flow${traceState === "active" || selected ? " is-active" : ""}`}
+          aria-hidden="true"
+        />
+      )}
       <EdgeLabelRenderer>
         <div
           style={{

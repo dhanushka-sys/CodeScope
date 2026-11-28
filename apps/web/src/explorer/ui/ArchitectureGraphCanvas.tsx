@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Background,
   Controls,
@@ -8,8 +8,11 @@ import {
   ReactFlow,
   type EdgeTypes,
   type NodeTypes,
+  type ReactFlowInstance,
+  type XYPosition,
 } from "@xyflow/react";
-import type { FilteredGraphView } from "../model/graph-projection";
+import { useCardPositions } from "./useCardPositions";
+import type { FilteredGraphView, ProjectedNode } from "../model/graph-projection";
 import type { ConfirmedRequestTrace } from "../model/request-trace";
 import { ArchitectureEdge, type ArchitectureFlowEdge } from "./ArchitectureEdge";
 import { ArchitectureNode, type ArchitectureFlowNode } from "./ArchitectureNode";
@@ -26,6 +29,8 @@ const edgeTypes: EdgeTypes = {
 
 interface ArchitectureGraphCanvasProps {
   readonly vertical: boolean;
+  readonly projectedNodes: readonly ProjectedNode[];
+  readonly savedPositions: Map<string, XYPosition>;
   readonly filtered: FilteredGraphView;
   readonly selectedNodeId: string | null;
   readonly selectedEdgeId: string | null;
@@ -38,6 +43,8 @@ interface ArchitectureGraphCanvasProps {
 
 export function ArchitectureGraphCanvas({
   vertical,
+  projectedNodes,
+  savedPositions,
   filtered,
   selectedNodeId,
   selectedEdgeId,
@@ -48,7 +55,13 @@ export function ArchitectureGraphCanvas({
   onClearSelection,
 }: ArchitectureGraphCanvasProps) {
 
-  const flowNodes = useMemo<ArchitectureFlowNode[]>(() => {
+  const instance = useRef<ReactFlowInstance<ArchitectureFlowNode, ArchitectureFlowEdge> | null>(null);
+  const fitLayout = useCallback((duration: number) => {
+    void instance.current?.fitView({ padding: 0.22, maxZoom: 1.12, duration });
+  }, []);
+  const { positions, arranging, moveCards, resetPositions } = useCardPositions(projectedNodes, savedPositions, fitLayout);
+  const [dragging, setDragging] = useState(false);
+  const baseNodes = useMemo<ArchitectureFlowNode[]>(() => {
     return filtered.visibleNodes.map((projected) => {
       const traceState = activeTrace
         ? activeTrace.visitedNodeIds.has(projected.id)
@@ -63,12 +76,10 @@ export function ArchitectureGraphCanvas({
         sourcePosition: projected.sourceSide ? port[projected.sourceSide] : vertical ? Position.Bottom : Position.Right,
         targetPosition: projected.targetSide ? port[projected.targetSide] : vertical ? Position.Top : Position.Left,
         selected: selectedNodeId === projected.id,
-        draggable: false,
         connectable: false,
         deletable: false,
         data: {
           graphNode: projected.node,
-          subtitle: projected.subtitle,
           unresolvedConnections: projected.unresolvedConnections,
           traceState,
           onSelectUnresolved,
@@ -77,6 +88,10 @@ export function ArchitectureGraphCanvas({
     });
   }, [filtered.visibleNodes, selectedNodeId, activeTrace, onSelectUnresolved, vertical]);
 
+  const flowNodes = useMemo(() => baseNodes.map((node) => {
+    const position = positions.get(node.id);
+    return position && position !== node.position ? { ...node, position } : node;
+  }), [baseNodes, positions]);
   const flowEdges = useMemo<ArchitectureFlowEdge[]>(() => {
     return filtered.visibleEdges.map((projected) => {
       const traceState = activeTrace
@@ -84,13 +99,6 @@ export function ArchitectureGraphCanvas({
           ? "active"
           : "dimmed"
         : "none";
-
-      const markerColor =
-        projected.visualStatus === "confirmed"
-          ? "#7189ff"
-          : projected.visualStatus === "ambiguous"
-            ? "#be123c"
-            : "#b45309";
 
       return {
         id: projected.id,
@@ -103,7 +111,7 @@ export function ArchitectureGraphCanvas({
           type: projected.visualStatus === "confirmed" ? MarkerType.ArrowClosed : MarkerType.Arrow,
           width: 17,
           height: 17,
-          color: markerColor,
+          color: `var(--map-${projected.visualStatus})`,
         },
         data: {
           graphEdge: projected.edge,
@@ -118,7 +126,7 @@ export function ArchitectureGraphCanvas({
   }, [filtered.visibleEdges, selectedEdgeId, activeTrace, onSelectEdge]);
 
   return (
-    <div className="cs-canvas-wrapper" data-testid="architecture-graph-canvas">
+    <div className={`cs-canvas-wrapper${dragging || arranging ? " is-moving" : ""}`} data-testid="architecture-graph-canvas">
       <ReactFlow
         fitView
         fitViewOptions={{ padding: 0.22, maxZoom: 1.12 }}
@@ -126,7 +134,11 @@ export function ArchitectureGraphCanvas({
         edges={flowEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        nodesDraggable={false}
+        nodesDraggable={!arranging}
+        onInit={(flow) => { instance.current = flow; }}
+        onNodesChange={moveCards}
+        onNodeDragStart={() => setDragging(true)}
+        onNodeDragStop={() => setDragging(false)}
         nodesConnectable={false}
         edgesReconnectable={false}
         onlyRenderVisibleElements={filtered.visibleNodes.length > 100}
@@ -140,7 +152,7 @@ export function ArchitectureGraphCanvas({
         onEdgeClick={(_event, edge) => onSelectEdge(edge.id)}
         onPaneClick={onClearSelection}
       >
-        <Background gap={20} size={1} color="#dce2ec" />
+        <Background gap={20} size={1} color="var(--cs-border-strong)" />
         <Controls showInteractive={false} />
         {filtered.totalNodeCount > 12 ? (
           <MiniMap
@@ -151,27 +163,27 @@ export function ArchitectureGraphCanvas({
         ) : null}
       </ReactFlow>
 
+      {savedPositions.size > 0 && (
+        <button type="button" className="cs-map-reset cs-btn cs-btn-secondary cs-small" onClick={resetPositions}>
+          Reset positions
+        </button>
+      )}
       <div className="cs-canvas-legend" role="group" aria-label="Connection status legend">
         <span className="cs-filter-summary" data-testid="filter-count-summary">
           Showing {filtered.visibleNodes.length} of {filtered.totalNodeCount} nodes ·{" "}
           {filtered.visibleEdges.length} of {filtered.totalEdgeCount} edges
         </span>
-        <span className="cs-legend-item">
-          <span className="cs-legend-line cs-legend-line--confirmed" aria-hidden="true" />
-          <span>Confirmed</span>
-        </span>
-        <span className="cs-legend-item">
-          <span className="cs-legend-line cs-legend-line--candidate" aria-hidden="true" />
-          <span>Candidate</span>
-        </span>
-        <span className="cs-legend-item">
-          <span className="cs-legend-line cs-legend-line--ambiguous" aria-hidden="true" />
-          <span>Ambiguous</span>
-        </span>
-        <span className="cs-legend-item">
-          <span className="cs-legend-callout" aria-hidden="true">⊘</span>
-          <span>Unresolved</span>
-        </span>
+        {(["confirmed", "candidate", "ambiguous"] as const).map((status) =>
+          filtered.visibleEdges.some((edge) => edge.visualStatus === status) && (
+            <span key={status} className="cs-legend-item">
+              <span className={`cs-legend-line cs-legend-line--${status}`} aria-hidden="true" />
+              {status[0].toUpperCase() + status.slice(1)}
+            </span>
+          )
+        )}
+        {filtered.visibleNodes.some((node) => node.unresolvedConnections.length > 0) && (
+          <span className="cs-legend-item"><span aria-hidden="true">⊘</span> Unresolved</span>
+        )}
       </div>
 
       {filtered.visibleNodes.length === 0 ? (
