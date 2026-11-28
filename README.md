@@ -13,7 +13,7 @@ pnpm dev
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000) (or `/explore`), paste a GitHub repository URL (`https://github.com/owner/repo`), and click **Map repository**. Public repositories work without a connection. To browse private repositories, click **Connect GitHub** and install the configured CodeScope GitHub App on your account or organization, selecting the repositories to grant. No personal access token is requested or pasted. The app owner must configure GitHub App credentials on the server first; see the [GitHub App setup guide](docs/GITHUB_APP_SETUP.md). Use HTTPS when hosting the app.
 
-The Next.js server routes resolve the repository's default-branch commit SHA, ingest its archive in memory, and run static analysis. The architecture overview groups analyzer results into major system layers; select a layer or connection for evidence and expand technical details for paths. Other retained languages, including Java, are inventoried but are not yet traced by the relationship analyzer. **Try a sample** opens the bundled products snapshot.
+The Next.js server routes resolve the repository's default-branch commit SHA, ingest its archive in memory, and run static analysis. The architecture overview groups analyzer results into major system layers; select a layer or connection for evidence and expand technical details for paths. Investigate also includes a Database schema view for parsed Prisma fields and model relationships. Other retained languages, including Java, are inventoried but are not yet traced by the relationship analyzer. **Try a sample** opens the bundled products snapshot.
 
 ## CLI usage (optional)
 

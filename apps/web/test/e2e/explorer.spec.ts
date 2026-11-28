@@ -96,6 +96,15 @@ test.describe("CodeScope repository explorer", () => {
     await expect(page.getByTestId("architecture-graph-canvas")).toBeVisible();
     await expect(page.getByTestId("nav-tab-coverage")).toHaveCount(0);
 
+    await page.getByTestId("nav-tab-database").click();
+    await expect(page.getByRole("heading", { name: "Database schema" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Product", exact: true })).toBeVisible();
+    await expect(page.getByRole("table")).toContainText("Primary key");
+    await expect(page.getByRole("table")).toContainText("name");
+    await expect(page.getByRole("table")).toContainText("String");
+    await page.getByRole("button", { name: "Inspect in graph" }).click();
+    await expect(page.getByTestId("architecture-graph-canvas")).toBeVisible();
+
     // Overview defaults to Simple mode showing main parts, and Detailed mode unlocks full map + Coverage
     await page.getByTestId("nav-tab-overview").click();
     await expect(page.getByTestId("kpi-confirmed-edges")).toContainText("5");
@@ -461,6 +470,13 @@ test.describe("CodeScope repository explorer", () => {
     await page.getByTestId("nav-tab-explore").click();
     await expect(page.getByTestId("explore-journeys-view")).toBeVisible();
     await page.getByTestId("nav-tab-investigate").click();
+    await page.getByTestId("nav-tab-database").click();
+    await expect(page.getByRole("table")).toContainText("Primary key");
+    const databaseOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(databaseOverflow).toBe(false);
+    await page.getByTestId("nav-tab-architecture").click();
     await expect(page.getByTestId("architecture-graph-canvas")).toBeVisible();
     await page.getByTestId("nav-tab-overview").click();
     await expect(page.getByTestId("snapshot-overview")).toBeVisible();

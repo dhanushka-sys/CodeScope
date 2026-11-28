@@ -24,6 +24,7 @@ import { traceRequestFromEntry } from "../model/request-trace";
 import { ArchitectureGraphCanvas } from "./ArchitectureGraphCanvas";
 import { ArchitectureOverview } from "./ArchitectureOverview";
 import { CoverageDashboard } from "./CoverageDashboard";
+import { DatabaseExplorer } from "./DatabaseExplorer";
 import { EdgeInspector } from "./EdgeInspector";
 import { ExploreJourneysWorkspace } from "./ExploreJourneysWorkspace";
 import { ExplorerIcon } from "./ExplorerIcon";
@@ -46,6 +47,7 @@ const EXPERIENCES = [
 
 const INVESTIGATE_VIEWS = [
   { id: "architecture", label: "Architecture map", simple: true },
+  { id: "database", label: "Database schema", simple: true },
   { id: "overview", label: "Layer summary", simple: true },
   { id: "trace", label: "Request trace", simple: false },
   { id: "coverage", label: "Coverage", simple: false },
@@ -471,7 +473,7 @@ export function ExplorerShell() {
   const switchView = (view: WorkspaceView) => {
     setPrimaryView(view === "investigate" ? "architecture" : view);
     setFiltersOpen(false);
-    setMobilePane(view === "trace" ? "panel" : "graph");
+    setMobilePane(view === "trace" || view === "database" ? "panel" : "graph");
   };
 
   const activeExperience: TopExperience =
@@ -810,6 +812,8 @@ export function ExplorerShell() {
               />
             )}
           </div>
+        ) : primaryView === "database" ? (
+          <DatabaseExplorer dataset={dataset} onInspectNode={selectNode} />
         ) : primaryView === "coverage" ? (
           <div className="cs-page-container">
             <header className="cs-page-heading">

@@ -4804,3 +4804,362 @@
     transition: none;
   }
 }
+
+.cs-database-workspace {
+  width: min(100%, 1500px);
+  margin: 0 auto;
+  padding: clamp(1rem, 2.4vw, 2rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.cs-database-heading,
+.cs-database-table-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.cs-database-heading h1,
+.cs-database-table-heading h2 {
+  color: var(--cs-ink-strong);
+  font-size: clamp(1.35rem, 2vw, 1.8rem);
+  font-weight: 650;
+  line-height: 1.2;
+  margin: 0.25rem 0 0.4rem;
+}
+
+.cs-database-heading p,
+.cs-database-table-heading p {
+  color: var(--cs-ink-muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.cs-eyebrow {
+  color: var(--cs-ink-muted);
+  font: 600 0.68rem var(--cs-mono);
+  letter-spacing: 0.09em;
+}
+
+.cs-database-stats {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.cs-database-stats span {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 9px;
+  background: var(--cs-surface);
+  color: var(--cs-ink-muted);
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.cs-database-stats strong {
+  color: var(--cs-ink-strong);
+  font: 650 0.9rem var(--cs-mono);
+  margin-right: 0.2rem;
+}
+
+.cs-database-layout {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.31fr) minmax(0, 1fr);
+  gap: 1rem;
+  min-height: 420px;
+}
+
+.cs-database-list,
+.cs-database-details,
+.cs-database-empty {
+  background: var(--cs-surface);
+  border: 1px solid var(--cs-border);
+  border-radius: 12px;
+}
+
+.cs-database-list {
+  align-self: start;
+  overflow: hidden;
+}
+
+.cs-database-search {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 0.8rem;
+  color: var(--cs-ink-muted);
+  border-bottom: 1px solid var(--cs-border);
+}
+
+.cs-database-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--cs-ink-strong);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.cs-database-search input::placeholder {
+  color: var(--cs-ink-muted);
+}
+
+.cs-database-model-list {
+  padding: 0.45rem;
+  max-height: min(65dvh, 680px);
+  overflow: auto;
+}
+
+.cs-database-model {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.65rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cs-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cs-database-model:hover,
+.cs-database-model.is-selected {
+  background: var(--cs-soft-surface);
+  border-color: var(--cs-border);
+}
+
+.cs-database-model-icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--cs-accent-soft);
+  color: var(--cs-accent);
+}
+
+.cs-database-model-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.17rem;
+  min-width: 0;
+}
+
+.cs-database-model-copy strong {
+  color: var(--cs-ink-strong);
+  font-size: 0.82rem;
+}
+
+.cs-database-model-copy small,
+.cs-database-field-table small {
+  overflow: hidden;
+  color: var(--cs-ink-muted);
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-database-field-count {
+  color: var(--cs-ink-muted);
+  font: 0.68rem var(--cs-mono);
+}
+
+.cs-database-no-results,
+.cs-database-muted {
+  color: var(--cs-ink-muted);
+}
+
+.cs-database-no-results {
+  padding: 0.7rem;
+  font-size: 0.78rem;
+}
+
+.cs-database-details {
+  min-width: 0;
+  padding: clamp(0.9rem, 2vw, 1.4rem);
+}
+
+.cs-database-table-heading {
+  align-items: center;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--cs-border);
+}
+
+.cs-database-table-heading h2 {
+  font-size: 1.25rem;
+}
+
+.cs-database-source {
+  font-family: var(--cs-mono);
+  font-size: 0.72rem;
+}
+
+.cs-database-field-table-wrap {
+  overflow-x: auto;
+}
+
+.cs-database-field-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.65rem;
+  text-align: left;
+}
+
+.cs-database-field-table th,
+.cs-database-field-table td {
+  padding: 0.75rem 0.65rem;
+  border-bottom: 1px solid var(--cs-border);
+  vertical-align: middle;
+}
+
+.cs-database-field-table thead th {
+  color: var(--cs-ink-muted);
+  font: 600 0.68rem var(--cs-mono);
+  letter-spacing: 0.04em;
+}
+
+.cs-database-field-table tbody th {
+  min-width: 145px;
+  font-weight: 500;
+}
+
+.cs-database-field-table tbody th code,
+.cs-database-field-table td > code {
+  color: var(--cs-ink-strong);
+  font: 0.78rem var(--cs-mono);
+}
+
+.cs-database-field-table tbody th small {
+  display: block;
+  margin-top: 0.18rem;
+  font-weight: 400;
+}
+
+.cs-database-field-table tr.is-ignored > * {
+  opacity: 0.62;
+}
+
+.cs-database-badge {
+  display: inline-flex;
+  align-items: center;
+  margin: 0.1rem 0.25rem 0.1rem 0;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--cs-border-strong);
+  border-radius: 999px;
+  color: var(--cs-ink);
+  font-size: 0.65rem;
+  white-space: nowrap;
+}
+
+.cs-database-badge.is-key {
+  border-color: color-mix(in srgb, var(--cs-accent) 45%, transparent);
+  background: var(--cs-accent-soft);
+  color: var(--cs-accent);
+}
+
+.cs-database-badge.is-relation {
+  border-color: color-mix(in srgb, #7c3aed 40%, transparent);
+  color: #8b5cf6;
+}
+
+.cs-database-badge.is-muted {
+  color: var(--cs-ink-muted);
+}
+
+.cs-database-relation-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cs-accent);
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.cs-database-footnote {
+  margin: 0.8rem 0 0;
+  color: var(--cs-ink-muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.cs-database-notice {
+  margin-top: 1rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 8px;
+  background: var(--cs-soft-card);
+  color: var(--cs-ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.cs-database-empty {
+  width: min(620px, calc(100% - 2rem));
+  margin: 8vh auto;
+  padding: 2rem;
+  color: var(--cs-ink-muted);
+  text-align: center;
+}
+
+.cs-database-empty > svg {
+  color: var(--cs-accent);
+}
+
+.cs-database-empty h1 {
+  margin: 0.8rem 0 0.45rem;
+  color: var(--cs-ink-strong);
+  font-size: 1.3rem;
+}
+
+.cs-database-empty p {
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
+@media (max-width: 760px) {
+  .cs-database-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cs-database-model-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    max-height: 270px;
+  }
+}
+
+@media (max-width: 520px) {
+  .cs-database-heading,
+  .cs-database-table-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .cs-database-stats {
+    width: 100%;
+  }
+
+  .cs-database-stats span {
+    flex: 1;
+    text-align: center;
+  }
+
+  .cs-database-field-table th,
+  .cs-database-field-table td {
+    padding: 0.6rem 0.45rem;
+  }
+}

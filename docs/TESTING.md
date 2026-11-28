@@ -25,15 +25,15 @@ Engine tests build the package before using Node's test runner. The fixture suit
 
 Browser tests start the production Next.js server on `127.0.0.1:4173`, including its API routes. Build first so browser tests exercise the current code. Set `PLAYWRIGHT_PORT` to use another free port. After a fresh checkout, `pnpm test` runs the web tests after building the engine declarations they import.
 
-For a manual check, open the products sample, select an architecture layer and expand its technical details, follow the API call to Product, hide the Prisma layer and use **Show Hidden Trace Steps**. Then open Coverage and inspect the call and route denominators. Private-repository browser tests mock the installed-app session and GitHub responses; they verify that no access token is sent by the browser and do not require GitHub App credentials.
+For a manual check, open the products sample, switch to **Investigate → Database schema** and inspect the Product fields, then select an architecture layer and expand its technical details. Follow the API call to Product, hide the Prisma layer and use **Show Hidden Trace Steps**. Then open Coverage and inspect the call and route denominators. Private-repository browser tests mock the installed-app session and GitHub responses; they verify that no access token is sent by the browser and do not require GitHub App credentials.
 
 ## Current verification
 
 | Result | Observed |
 | --- | --- |
-| Engine | 60 tests passed |
-| Web models and loaders | 36 tests passed |
-| Chromium | 11 browser tests passed, including the mocked private-repository journey and mobile viewport |
+| Engine | 62 tests passed |
+| Web unit tests | 44 tests passed |
+| Chromium | 15 browser tests passed, including the Database schema view, mocked private-repository journey, and mobile viewport |
 | Lint and type checking | Both passed |
 | Production build | Built the Next.js pages and dynamic analysis and GitHub App routes |
 | Live private access | Requires GitHub App credentials and installation; browser flow is verified with mocked GitHub responses. |
