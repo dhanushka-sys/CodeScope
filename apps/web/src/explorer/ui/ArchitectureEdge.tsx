@@ -60,15 +60,15 @@ function ArchitectureEdgeComponent({
   const strokeColor =
     visualStatus === "confirmed"
       ? selected || traceState === "active"
-        ? "#059669"
-        : "#10b981"
+        ? "#8495ff"
+        : "#7189ff"
       : visualStatus === "ambiguous"
         ? selected
-          ? "#be123c"
-          : "#e11d48"
+          ? "#9f1239"
+          : "#be123c"
         : selected
-          ? "#b45309"
-          : "#d97706";
+          ? "#92400e"
+          : "#b45309";
 
   const strokeDasharray =
     visualStatus === "confirmed"
@@ -76,11 +76,11 @@ function ArchitectureEdgeComponent({
         ? "10 6"
         : undefined
       : visualStatus === "candidate"
-        ? "8 5"
+        ? "7 5"
         : "2 5";
 
-  const strokeWidth = selected || traceState === "active" ? 3 : 2;
-  const opacity = traceState === "dimmed" ? 0.28 : 1;
+  const strokeWidth = selected || traceState === "active" ? 2.6 : 1.75;
+  const opacity = traceState === "dimmed" ? 0.25 : 1;
 
   return (
     <>

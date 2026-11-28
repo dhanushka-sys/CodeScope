@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Source_Sans_3 } from "next/font/google";
+import { Barlow_Condensed, JetBrains_Mono, Source_Sans_3 } from "next/font/google";
 import type { ReactNode } from "react";
 import "./styles.css";
 
@@ -10,14 +10,32 @@ const sourceSans = Source_Sans_3({
   display: "swap",
 });
 
+const barlowCondensed = Barlow_Condensed({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "CodeScope — GitHub Architecture Explorer",
-  description: "Paste any public GitHub repository URL to inspect source-backed request flows, Express routes, and Prisma models.",
+  title: "CodeScope — Static Architecture & Request Flow Workbench",
+  description:
+    "Map public or connected private GitHub repositories with source-backed request flows, Express middleware chains, and Prisma models at a pinned commit.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={sourceSans.variable}>
+    <html
+      lang="en"
+      className={`${sourceSans.variable} ${barlowCondensed.variable} ${jetbrainsMono.variable}`}
+    >
       <body>{children}</body>
     </html>
   );

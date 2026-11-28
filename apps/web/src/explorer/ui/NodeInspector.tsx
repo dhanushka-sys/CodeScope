@@ -98,11 +98,11 @@ export function NodeInspector({
             <LayerShapeIcon kind={node.kind} />
             <span>{meta.label}</span>
           </span>
-          <span className="cs-badge cs-badge-neutral">{meta.shapeLabel}</span>
+
         </div>
         <h2 className="cs-inspector-title">{node.label}</h2>
         <p className="cs-muted cs-small">
-          Source file: <code className="cs-inline-code">{node.source.path}</code>
+          {confidenceSummary(incoming, outgoing, unresolved.length)}
         </p>
 
         {node.kind === "api-call" || node.kind === "route" ? (
@@ -112,40 +112,16 @@ export function NodeInspector({
             onClick={() => onStartTrace(node.id)}
             data-testid="trace-from-node-btn"
           >
-            Trace Confirmed Request →
+            Trace request →
           </button>
         ) : null}
       </div>
 
       <section className="cs-section">
-        <h3>Element Details</h3>
-        <dl className="cs-kv-list">
-          <div>
-            <dt>Node Type</dt>
-            <dd>{meta.label} ({node.kind})</dd>
-          </div>
-          <div>
-            <dt>Node ID</dt>
-            <dd className="cs-mono cs-tiny">{node.id}</dd>
-          </div>
-          {details.map((item) => (
-            <div key={item.label}>
-              <dt>{item.label}</dt>
-              <dd className="cs-mono cs-small">{item.value}</dd>
-            </div>
-          ))}
-          <div>
-            <dt>Confidence Summary</dt>
-            <dd>{confidenceSummary(incoming, outgoing, unresolved.length)}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="cs-section">
-        <h3>Source Location</h3>
+        <h3>Source location</h3>
         <SourceReferenceList
           repository={dataset.repository}
-          items={[{ reference: node.source, roleLabel: "Declaration / Anchor" }]}
+          items={[{ reference: node.source }]}
         />
       </section>
 
@@ -153,7 +129,7 @@ export function NodeInspector({
         <section className="cs-section">
           <h3>Unresolved Connections ({unresolved.length})</h3>
           <p className="cs-muted cs-small">
-            Attached directly to this source node. No destination node is fabricated.
+            These calls have no resolved destination.
           </p>
           <ul className="cs-connection-list">
             {unresolved.map((item, idx) => (
@@ -297,6 +273,30 @@ export function NodeInspector({
           </ul>
         </section>
       ) : null}
+      <details className="cs-inspector-properties">
+        <summary>Element properties</summary>
+        <dl className="cs-kv-list">
+          <div>
+            <dt>Node Type</dt>
+            <dd>{meta.label} ({node.kind})</dd>
+          </div>
+          <div>
+            <dt>Node ID</dt>
+            <dd className="cs-mono cs-tiny">{node.id}</dd>
+          </div>
+          {details.map((item) => (
+            <div key={item.label}>
+              <dt>{item.label}</dt>
+              <dd className="cs-mono cs-small">{item.value}</dd>
+            </div>
+          ))}
+          <div>
+            <dt>Confidence Summary</dt>
+            <dd>{confidenceSummary(incoming, outgoing, unresolved.length)}</dd>
+          </div>
+        </dl>
+      </details>
+
     </div>
   );
 }

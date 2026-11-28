@@ -12,7 +12,9 @@ import {
 import type { FilteredGraphView } from "../model/graph-projection";
 import type { ConfirmedRequestTrace } from "../model/request-trace";
 import { ArchitectureEdge, type ArchitectureFlowEdge } from "./ArchitectureEdge";
-import { ArchitectureNode, type ArchitectureFlowNode, type ArchitectureNodeData } from "./ArchitectureNode";
+import { ArchitectureNode, type ArchitectureFlowNode } from "./ArchitectureNode";
+
+const port = { left: Position.Left, right: Position.Right, top: Position.Top, bottom: Position.Bottom };
 
 const nodeTypes: NodeTypes = {
   architecture: ArchitectureNode,
@@ -45,6 +47,7 @@ export function ArchitectureGraphCanvas({
   onSelectUnresolved,
   onClearSelection,
 }: ArchitectureGraphCanvasProps) {
+
   const flowNodes = useMemo<ArchitectureFlowNode[]>(() => {
     return filtered.visibleNodes.map((projected) => {
       const traceState = activeTrace
@@ -57,8 +60,8 @@ export function ArchitectureGraphCanvas({
         id: projected.id,
         type: "architecture",
         position: projected.position,
-        sourcePosition: vertical ? Position.Bottom : Position.Right,
-        targetPosition: vertical ? Position.Top : Position.Left,
+        sourcePosition: projected.sourceSide ? port[projected.sourceSide] : vertical ? Position.Bottom : Position.Right,
+        targetPosition: projected.targetSide ? port[projected.targetSide] : vertical ? Position.Top : Position.Left,
         selected: selectedNodeId === projected.id,
         draggable: false,
         connectable: false,
@@ -84,10 +87,10 @@ export function ArchitectureGraphCanvas({
 
       const markerColor =
         projected.visualStatus === "confirmed"
-          ? "#10b981"
+          ? "#7189ff"
           : projected.visualStatus === "ambiguous"
-            ? "#e11d48"
-            : "#d97706";
+            ? "#be123c"
+            : "#b45309";
 
       return {
         id: projected.id,
@@ -98,8 +101,8 @@ export function ArchitectureGraphCanvas({
         deletable: false,
         markerEnd: {
           type: projected.visualStatus === "confirmed" ? MarkerType.ArrowClosed : MarkerType.Arrow,
-          width: 18,
-          height: 18,
+          width: 17,
+          height: 17,
           color: markerColor,
         },
         data: {
@@ -118,7 +121,7 @@ export function ArchitectureGraphCanvas({
     <div className="cs-canvas-wrapper" data-testid="architecture-graph-canvas">
       <ReactFlow
         fitView
-        fitViewOptions={{ padding: 0.16 }}
+        fitViewOptions={{ padding: 0.22, maxZoom: 1.12 }}
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={nodeTypes}
@@ -136,47 +139,48 @@ export function ArchitectureGraphCanvas({
         onNodeClick={(_event, node) => onSelectNode(node.id)}
         onEdgeClick={(_event, edge) => onSelectEdge(edge.id)}
         onPaneClick={onClearSelection}
-        proOptions={{ hideAttribution: true }}
       >
-        <Background gap={22} size={1.2} color="#43474e" />
+        <Background gap={20} size={1} color="#dce2ec" />
         <Controls showInteractive={false} />
-        <MiniMap
-          className="cs-minimap"
-          nodeColor={(node) => {
-            const kind = (node.data as ArchitectureNodeData | undefined)?.graphNode?.kind;
-            switch (kind) {
-              case "api-call":
-              case "route":
-                return "#df9969";
-              default:
-                return "#8c979e";
-            }
-          }}
-          maskColor="rgba(15, 16, 18, 0.7)"
-        />
+        {filtered.totalNodeCount > 12 ? (
+          <MiniMap
+            className="cs-minimap"
+            nodeColor="#64748b"
+            maskColor="rgba(241, 245, 249, 0.72)"
+          />
+        ) : null}
       </ReactFlow>
+
       <div className="cs-canvas-legend" role="group" aria-label="Connection status legend">
+        <span className="cs-filter-summary" data-testid="filter-count-summary">
+          Showing {filtered.visibleNodes.length} of {filtered.totalNodeCount} nodes ·{" "}
+          {filtered.visibleEdges.length} of {filtered.totalEdgeCount} edges
+        </span>
         <span className="cs-legend-item">
           <span className="cs-legend-line cs-legend-line--confirmed" aria-hidden="true" />
-          <span>Confirmed (solid)</span>
+          <span>Confirmed</span>
         </span>
         <span className="cs-legend-item">
           <span className="cs-legend-line cs-legend-line--candidate" aria-hidden="true" />
-          <span>Candidate (dashed)</span>
+          <span>Candidate</span>
         </span>
         <span className="cs-legend-item">
           <span className="cs-legend-line cs-legend-line--ambiguous" aria-hidden="true" />
-          <span>Ambiguous (dotted)</span>
+          <span>Ambiguous</span>
         </span>
         <span className="cs-legend-item">
           <span className="cs-legend-callout" aria-hidden="true">⊘</span>
-          <span>Unresolved (callout)</span>
+          <span>Unresolved</span>
         </span>
       </div>
 
       {filtered.visibleNodes.length === 0 ? (
         <div className="cs-canvas-empty-overlay" role="status">
-          <p className="cs-strong">{filtered.totalNodeCount ? "No architecture elements match the active filters." : "No architecture elements discovered."}</p>
+          <p className="cs-strong">
+            {filtered.totalNodeCount
+              ? "No architecture elements match the active filters."
+              : "No architecture elements discovered."}
+          </p>
           <p className="cs-muted cs-small">
             {filtered.totalNodeCount === 0
               ? "This analysis result contains zero graph nodes. Check the Coverage tab for skipped or unsupported files."

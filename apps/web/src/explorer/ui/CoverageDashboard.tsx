@@ -30,7 +30,7 @@ export function CoverageDashboard({ dataset, onNavigateGraphItem }: CoverageDash
   return (
     <div className="cs-inspector-body" data-testid="coverage-dashboard">
       <section className="cs-section">
-        <h3>Request flow coverage</h3>
+        <h3>Summary</h3>
         <p className="cs-small">{report.apiCallCount
           ? `${report.callsWithConfirmedRoute} of ${report.apiCallCount} discovered frontend API calls have a confirmed route.`
           : "No frontend API calls were discovered."}</p>
@@ -39,7 +39,7 @@ export function CoverageDashboard({ dataset, onNavigateGraphItem }: CoverageDash
           : "No Express routes were discovered."}</p>
       </section>
       <section className="cs-section">
-        <h3>Engine Coverage Counts</h3>
+        <h3>Files & Links</h3>
         {report.summaryMismatch && <p className="cs-trace-alert cs-trace-alert--warning" role="status">
           The imported summary and the included records disagree. The counts below reproduce the supplied summary.
         </p>}
@@ -80,84 +80,84 @@ export function CoverageDashboard({ dataset, onNavigateGraphItem }: CoverageDash
       </section>
 
       <section className="cs-section" data-testid="archive-metrics-section">
-        <h3>Archive-Level Skipped Files (Separate from Analysis Issues)</h3>
+        <h3>Other Files Skipped</h3>
         {report.archiveMetrics ? (
           <div className="cs-archive-card">
             <div className="cs-coverage-grid">
               <div className="cs-metric-card">
-                <span className="cs-tiny cs-muted">Archive Skipped Files</span>
+                <span className="cs-tiny cs-muted">Excluded or oversized files</span>
                 <strong data-testid="archive-skipped-files">{report.archiveMetrics.skippedFileCount}</strong>
               </div>
               <div className="cs-metric-card">
-                <span className="cs-tiny cs-muted">Archive Retained Files</span>
+                <span className="cs-tiny cs-muted">Source Files Kept</span>
                 <strong>{report.archiveMetrics.retainedFileCount}</strong>
               </div>
-              <div className="cs-metric-card">
-                <span className="cs-tiny cs-muted">Archive Entries</span>
-                <strong>{report.archiveMetrics.entryCount}</strong>
-              </div>
-              <div className="cs-metric-card">
-                <span className="cs-tiny cs-muted">Expanded Bytes</span>
-                <strong>{report.archiveMetrics.expandedBytes.toLocaleString()}</strong>
-              </div>
             </div>
-            <p className="cs-tiny cs-muted">
-              Archive-level skipped files reflect non-source or excluded files filtered during repository archive ingestion,
-              separate from static analysis skipped issues above.
-            </p>
+            <details className="cs-inspector-properties">
+              <summary>{report.archiveMetrics.source === "git-tree" ? "Source download details" : "Archive details"}</summary>
+              <div className="cs-coverage-grid">
+                <div className="cs-metric-card">
+                  <span className="cs-tiny cs-muted">Total Entries</span>
+                  <strong>{report.archiveMetrics.entryCount}</strong>
+                </div>
+                <div className="cs-metric-card">
+                  <span className="cs-tiny cs-muted">{report.archiveMetrics.source === "git-tree" ? "Source bytes kept" : "Expanded Bytes"}</span>
+                  <strong>{report.archiveMetrics.expandedBytes.toLocaleString()}</strong>
+                </div>
+              </div>
+            </details>
           </div>
         ) : (
           <p className="cs-muted cs-small">
-            Archive-level skipped file metrics are unavailable because this analysis payload did not include archive ingestion metadata.
+            Skipped file counts are only shown for live GitHub repository scans.
           </p>
         )}
       </section>
 
-      <section className="cs-section">
-        <h3>Status Semantics</h3>
-        <div className="cs-status-guide">
-          {ANALYSIS_ISSUE_STATUSES.map((status) => {
-            const desc = COVERAGE_STATUS_DESCRIPTORS[status];
-            return (
-              <div key={status} className="cs-status-guide-card">
-                <span className={`cs-badge cs-badge-issue-${status}`}>{desc.title}</span>
-                <p className="cs-tiny cs-muted">{desc.meaning}</p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <details className="cs-inspector-properties">
+        <summary>Status definitions & layer breakdown</summary>
+        <div className="cs-inspector-body" style={{ marginTop: "0.75rem" }}>
+          <div className="cs-status-guide">
+            {ANALYSIS_ISSUE_STATUSES.map((status) => {
+              const desc = COVERAGE_STATUS_DESCRIPTORS[status];
+              return (
+                <div key={status} className="cs-status-guide-card">
+                  <span className={`cs-badge cs-badge-issue-${status}`}>{desc.title}</span>
+                  <p className="cs-tiny cs-muted">{desc.meaning}</p>
+                </div>
+              );
+            })}
+          </div>
 
-      <section className="cs-section">
-        <h3>Layer × Status Breakdown</h3>
-        <div className="cs-table-wrap">
-          <table className="cs-table">
-            <thead>
-              <tr>
-                <th>Layer</th>
-                <th>Unsupported</th>
-                <th>Skipped</th>
-                <th>Ambiguous</th>
-                <th>Unresolved</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ANALYSIS_LAYERS.map((layer) => {
-                const counts = report.issueCounts[layer];
-                return (
-                  <tr key={layer}>
-                    <td className="cs-mono">{layer}</td>
-                    <td>{counts.unsupported}</td>
-                    <td>{counts.skipped}</td>
-                    <td>{counts.ambiguous}</td>
-                    <td>{counts.unresolved}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="cs-table-wrap">
+            <table className="cs-table">
+              <thead>
+                <tr>
+                  <th>Layer</th>
+                  <th>Unsupported</th>
+                  <th>Skipped</th>
+                  <th>Ambiguous</th>
+                  <th>Unresolved</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ANALYSIS_LAYERS.map((layer) => {
+                  const counts = report.issueCounts[layer];
+                  return (
+                    <tr key={layer}>
+                      <td className="cs-mono">{layer}</td>
+                      <td>{counts.unsupported}</td>
+                      <td>{counts.skipped}</td>
+                      <td>{counts.ambiguous}</td>
+                      <td>{counts.unresolved}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </section>
+      </details>
 
       <section className="cs-section">
         <div className="cs-issues-header">

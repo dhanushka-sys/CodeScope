@@ -36,6 +36,8 @@ export interface ProjectedNode {
   readonly kind: NodeLayerKind;
   readonly node: GraphNode;
   readonly position: { readonly x: number; readonly y: number };
+  readonly sourceSide?: "left" | "right" | "bottom";
+  readonly targetSide?: "left" | "right" | "top";
   readonly unresolvedConnections: readonly UnresolvedConnection[];
   readonly searchText: string;
   readonly subtitle: string;
@@ -167,7 +169,7 @@ function compareNodesDeterministically(a: GraphNode, b: GraphNode): number {
  * Projects an `ExplorerDataset` into deterministic graph positions and visual metadata.
  * Layout is computed once per loaded dataset so filtering, searching, and selection never relayout.
  */
-export function projectArchitectureGraph(dataset: ExplorerDataset, vertical = false): ProjectedGraph {
+export function projectArchitectureGraph(dataset: ExplorerDataset, layout: "horizontal" | "vertical" | "compact" = "horizontal"): ProjectedGraph {
   const { nodes, edges } = dataset.result;
   const serviceDepth = new Map<string, number>();
 
@@ -218,6 +220,7 @@ export function projectArchitectureGraph(dataset: ExplorerDataset, vertical = fa
     else columns.set(col, [node]);
   }
 
+  const vertical = layout === "vertical";
   const sortedColumnKeys = [...columns.keys()].sort((a, b) => a - b);
   const yByNodeId = new Map<string, number>();
 
@@ -253,6 +256,13 @@ export function projectArchitectureGraph(dataset: ExplorerDataset, vertical = fa
   const columnIndexMap = new Map<number, number>();
   sortedColumnKeys.forEach((col, idx) => columnIndexMap.set(col, idx));
 
+  // Fold a single request chain into rows so its labels stay readable at fit-to-view zoom.
+  const orderedIds = sortedColumnKeys.map(col => columns.get(col)![0]!.id);
+  const folded = layout === "compact" && orderedIds.length >= 4 && orderedIds.length === nodes.length &&
+    edges.length === nodes.length - 1 && orderedIds.slice(1).every((id, i) => {
+      const incoming = dataset.indexes.incomingEdgesByNodeId.get(id);
+      return incoming?.length === 1 && incoming[0]?.sourceId === orderedIds[i];
+    });
   const projectedNodes: ProjectedNode[] = [];
   const projectedNodesById = new Map<string, ProjectedNode>();
 
@@ -262,11 +272,18 @@ export function projectArchitectureGraph(dataset: ExplorerDataset, vertical = fa
     const column = columns.get(col) ?? [];
     for (const [row, node] of column.entries()) {
       const unresolvedConnections = dataset.indexes.unresolvedBySourceId.get(node.id) ?? [];
+      const lane = Math.floor(denseColIndex / 3);
+      const slot = denseColIndex % 3;
+      const reverse = lane % 2 === 1;
       const projected: ProjectedNode = {
         id: node.id,
         kind: node.kind,
         node,
-        position: vertical ? { x: 40 + row * COLUMN_WIDTH, y: layerTop } : {
+        ...(folded ? {
+          sourceSide: slot === 2 ? "bottom" : reverse ? "left" : "right",
+          targetSide: slot === 0 && lane > 0 ? "top" : reverse ? "right" : "left",
+        } as const : {}),
+        position: folded ? { x: (reverse ? 2 - slot : slot) * 375, y: lane * 184 } : vertical ? { x: 40 + row * COLUMN_WIDTH, y: layerTop } : {
           x: 40 + denseColIndex * COLUMN_WIDTH,
           y: yByNodeId.get(node.id) ?? 40,
         },

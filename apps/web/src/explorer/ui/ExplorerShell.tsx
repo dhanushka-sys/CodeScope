@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 
 import "@xyflow/react/dist/style.css";
 import "./explorer.css";
 import type { AnalysisDataSource, AssociatedGraphItem, ExplorerDataset, VisualEdgeStatus } from "../data/types";
+import type { GitHubAccessibleRepository } from "@codescope/analysis-engine";
 import { loadExplorerDataset } from "../data/adapter";
 import { createGitHubRepositoryDataSource, GitHubAnalysisRequestError } from "../data/loader";
 import { AnalysisValidationError } from "../data/validate";
@@ -16,16 +18,44 @@ import {
   projectArchitectureGraph,
   type NodeLayerKind,
 } from "../model/graph-projection";
+import { buildProjectUnderstanding } from "../model/project-understanding";
+import { buildUserJourneys } from "../model/user-journeys";
 import { traceRequestFromEntry } from "../model/request-trace";
-import { ExplorerIcon } from "./ExplorerIcon";
 import { ArchitectureGraphCanvas } from "./ArchitectureGraphCanvas";
+import { ArchitectureOverview } from "./ArchitectureOverview";
 import { CoverageDashboard } from "./CoverageDashboard";
 import { EdgeInspector } from "./EdgeInspector";
-import { RepositoryStart, type SampleView } from "./RepositoryStart";
+import { ExploreJourneysWorkspace } from "./ExploreJourneysWorkspace";
+import { ExplorerIcon } from "./ExplorerIcon";
+import { GitHubConnectDialog } from "./GitHubConnectDialog";
+import { GitHubAccountControl } from "./GitHubAccountControl";
+import { notifyGitHubSessionChanged, useGitHubSession } from "./useGitHubSession";
 import { LayerShapeIcon } from "./LayerShapeIcon";
 import { NodeInspector } from "./NodeInspector";
-import { RepositoryOverview } from "./RepositoryOverview";
+import { RepositoryDialog } from "./RepositoryDialog";
+import { SimpleOverview, SnapshotMetrics } from "./RepositoryOverview";
+import { RepositoryStart, type SampleView } from "./RepositoryStart";
 import { RequestTracePanel } from "./RequestTracePanel";
+import { UnderstandWorkspace } from "./UnderstandWorkspace";
+
+const EXPERIENCES = [
+  { id: "understand", label: "Understand", subtitle: "Overview, map & guide" },
+  { id: "explore", label: "Explore", subtitle: "User journeys" },
+  { id: "investigate", label: "Investigate", subtitle: "AST graph & diagnostics" },
+] as const;
+
+const INVESTIGATE_VIEWS = [
+  { id: "architecture", label: "Architecture map", simple: true },
+  { id: "overview", label: "Layer summary", simple: true },
+  { id: "trace", label: "Request trace", simple: false },
+  { id: "coverage", label: "Coverage", simple: false },
+] as const;
+
+type TopExperience = (typeof EXPERIENCES)[number]["id"];
+type WorkspaceView = TopExperience | (typeof INVESTIGATE_VIEWS)[number]["id"];
+type InvestigateView = (typeof INVESTIGATE_VIEWS)[number]["id"];
+type DetailMode = "simple" | "detailed";
+type ThemeMode = "light" | "dark";
 
 type MobileSplitPane = "graph" | "panel";
 
@@ -55,19 +85,44 @@ function formatErrorCode(error: unknown): string {
   return "ANALYSIS_ERROR";
 }
 
+function isGitHubAccessibleRepository(value: unknown): value is GitHubAccessibleRepository {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const repository = value as Record<string, unknown>;
+  return typeof repository.id === "number" &&
+    Number.isSafeInteger(repository.id) &&
+    repository.id > 0 &&
+    typeof repository.owner === "string" &&
+    typeof repository.name === "string" &&
+    typeof repository.fullName === "string" &&
+    typeof repository.url === "string" &&
+    typeof repository.private === "boolean" &&
+    (typeof repository.defaultBranch === "string" || repository.defaultBranch === null);
+}
+
 export function ExplorerShell() {
+  const router = useRouter();
   const loadSequence = useRef(0);
   const initializedFromQuery = useRef(false);
 
   const [repoUrlInput, setRepoUrlInput] = useState("");
   const [includeImports, setIncludeImports] = useState(false);
   const [choosingRepo, setChoosingRepo] = useState(false);
+  const [githubDialogOpen, setGithubDialogOpen] = useState(false);
+  const { session, refresh } = useGitHubSession();
+  const [githubRepositories, setGithubRepositories] = useState<readonly GitHubAccessibleRepository[]>([]);
+  const [githubRepositoriesTruncated, setGithubRepositoriesTruncated] = useState(false);
+  const [githubLoadingRepositories, setGithubLoadingRepositories] = useState(false);
+  const [githubDisconnecting, setGithubDisconnecting] = useState(false);
+  const [githubError, setGithubError] = useState<string | null>(null);
 
   const [dataset, setDataset] = useState<ExplorerDataset | null>(null);
   const [loadingLabel, setLoadingLabel] = useState<string | null>(null);
   const [errorState, setErrorState] = useState<LoadErrorState | null>(null);
 
-  const [primaryView, setPrimaryView] = useState<SampleView>("overview");
+  const [primaryView, setPrimaryView] = useState<WorkspaceView>("understand");
+  const [detailMode, setDetailMode] = useState<DetailMode>("simple");
+  const [themeMode, setThemeMode] = useState<ThemeMode>("light");
+  const [focusedAreaId, setFocusedAreaId] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<MobileSplitPane>("graph");
   const [searchQuery, setSearchQuery] = useState("");
   const [enabledLayers, setEnabledLayers] = useState<ReadonlySet<NodeLayerKind>>(
@@ -81,7 +136,9 @@ export function ExplorerShell() {
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [traceEntryId, setTraceEntryId] = useState<string | null>(null);
   const [verticalGraph, setVerticalGraph] = useState(false);
-  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const [layoutPref, setLayoutPref] = useState<"compact" | "horizontal">("compact");
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
     const narrow = window.matchMedia("(max-width: 740px)");
@@ -91,7 +148,7 @@ export function ExplorerShell() {
     return () => narrow.removeEventListener("change", update);
   }, []);
 
-  const applyLoadedDataset = useCallback((loaded: ExplorerDataset, view: SampleView, imports: boolean) => {
+  const applyLoadedDataset = useCallback((loaded: ExplorerDataset, view: WorkspaceView, imports: boolean) => {
     setDataset(loaded);
     setChoosingRepo(false);
     setPrimaryView(view);
@@ -99,12 +156,15 @@ export function ExplorerShell() {
     setSearchQuery("");
     setEnabledLayers(new Set(ARCHITECTURE_LAYERS.map((layer) => layer.kind)));
     setEnabledEdgeStatuses(new Set(ALL_EDGE_STATUSES));
-    setSelectedNodeId(null);
+    setSelectedNodeId(loaded.result.nodes.find((node) => node.kind === "route")?.id ?? loaded.result.nodes[0]?.id ?? null);
     setSelectedEdgeId(null);
+    setFocusedAreaId(null);
     setMobilePane(view === "trace" ? "panel" : "graph");
-    const entry = loaded.result.nodes.find((node) => node.kind === "api-call")
-      ?? loaded.result.nodes.find((node) => node.kind === "route");
+    const entry =
+      loaded.result.nodes.find((node) => node.kind === "api-call") ??
+      loaded.result.nodes.find((node) => node.kind === "route");
     setTraceEntryId(entry?.id ?? null);
+    setFiltersOpen(false);
     const url = new URL(window.location.href);
     if (loaded.sourceKind === "inline-payload") {
       url.searchParams.set("sample", "products");
@@ -120,14 +180,20 @@ export function ExplorerShell() {
     window.history.replaceState(window.history.state, "", url);
   }, []);
 
-  const handleLoadError = useCallback((target: string, error: unknown) => {
-    const code = formatErrorCode(error);
-    const message = error instanceof Error ? error.message : "Could not analyze the GitHub repository.";
-    setErrorState({ target, code, message });
-  }, []);
+  const handleLoadError = useCallback(
+    (target: string, error: unknown) => {
+      const code = formatErrorCode(error);
+      const message = error instanceof Error ? error.message : "Could not analyze the GitHub repository.";
+      if (dataset) {
+        setChoosingRepo(true);
+      }
+      setErrorState({ target, code, message });
+    },
+    [dataset],
+  );
 
   const loadSource = useCallback(
-    async (source: AnalysisDataSource, view: SampleView, imports = false) => {
+    async (source: AnalysisDataSource, view: WorkspaceView, imports = false) => {
       const sequence = ++loadSequence.current;
       setLoadingLabel(source.label);
       setErrorState(null);
@@ -152,8 +218,10 @@ export function ExplorerShell() {
   const analyzeGitHubRepo = useCallback(
     (rawUrl: string, importsFlag: boolean) => {
       try {
-        const source = createGitHubRepositoryDataSource(rawUrl, { includeImports: importsFlag });
-        void loadSource(source, "overview", importsFlag);
+        const source = createGitHubRepositoryDataSource(rawUrl, {
+          includeImports: importsFlag,
+        });
+        void loadSource(source, "understand", importsFlag);
       } catch (error) {
         loadSequence.current += 1;
         setLoadingLabel(null);
@@ -163,47 +231,181 @@ export function ExplorerShell() {
     [loadSource, handleLoadError],
   );
 
-  const loadBundledDemoSnapshot = useCallback((view: SampleView) => {
-    const demoSource: AnalysisDataSource = {
-      kind: "inline-payload",
-      label: "codescope-fixtures/products (bundled snapshot)",
-      async load() {
-        const response = await fetch("/samples/next-express-prisma.json");
-        if (!response.ok) {
-          throw new Error(`Could not load bundled demo snapshot (HTTP ${response.status}).`);
+  const githubAccess = session.status === "connected" ? session.access : null;
+  const githubLogin = session.status === "connected" ? session.profile?.login : null;
+  useEffect(() => {
+    if (!githubDialogOpen || session.status !== "connected") return;
+    const controller = new AbortController();
+    async function loadGitHubRepositories() {
+      setGithubLoadingRepositories(true);
+      setGithubError(null);
+      try {
+        const response = await fetch("/api/github/repositories", {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        let payload: unknown;
+        try {
+          payload = await response.json();
+        } catch (error) {
+          throw new Error(`GitHub returned an unreadable response (HTTP ${response.status}).`, { cause: error });
         }
-        return response.json();
-      },
-    };
-    void loadSource(demoSource, view);
-  }, [loadSource]);
+        if (controller.signal.aborted) return;
+        if (!response.ok) {
+          const record = payload !== null && typeof payload === "object" && !Array.isArray(payload)
+            ? payload as Record<string, unknown>
+            : undefined;
+          if (response.status === 401) {
+            void refresh();
+          }
+          throw new Error(typeof record?.error === "string" ? record.error : `GitHub connection failed (HTTP ${response.status}).`);
+        }
+        if (
+          payload === null ||
+          typeof payload !== "object" ||
+          !Array.isArray((payload as Record<string, unknown>).repositories) ||
+          typeof (payload as Record<string, unknown>).truncated !== "boolean"
+        ) {
+          throw new Error("GitHub returned an invalid repository list.");
+        }
+
+        const repositories = (payload as { repositories: unknown[] }).repositories;
+        if (!repositories.every(isGitHubAccessibleRepository)) {
+          throw new Error("GitHub returned an invalid repository record.");
+        }
+
+        setGithubRepositories(repositories);
+        setGithubRepositoriesTruncated((payload as { truncated: boolean }).truncated);
+      } catch (error) {
+        if (!controller.signal.aborted) setGithubError(error instanceof Error ? error.message : "Could not connect to GitHub.");
+      } finally {
+        if (!controller.signal.aborted) setGithubLoadingRepositories(false);
+      }
+    }
+    void loadGitHubRepositories();
+    return () => controller.abort();
+  }, [githubDialogOpen, githubLogin, githubAccess, session.status, refresh]);
+
+  const disconnectGitHub = useCallback(async () => {
+    setGithubDisconnecting(true);
+    setGithubError(null);
+    try {
+      const response = await fetch("/api/github/session", {
+        method: "DELETE",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(`Could not disconnect GitHub (HTTP ${response.status}).`);
+      setGithubDialogOpen(false);
+      notifyGitHubSessionChanged();
+      void refresh();
+      setGithubRepositories([]);
+      setGithubRepositoriesTruncated(false);
+    } catch (error) {
+      setGithubError(error instanceof Error ? error.message : "Could not disconnect GitHub.");
+    } finally {
+      setGithubDisconnecting(false);
+    }
+  }, [refresh]);
+
+  const selectGitHubRepository = useCallback((url: string) => {
+    setGithubDialogOpen(false);
+    setRepoUrlInput(url);
+    analyzeGitHubRepo(url, includeImports);
+  }, [analyzeGitHubRepo, includeImports]);
+
+  const loadBundledDemoSnapshot = useCallback(
+    (view: SampleView) => {
+      const demoSource: AnalysisDataSource = {
+        kind: "inline-payload",
+        label: "codescope-fixtures/products (bundled snapshot)",
+        async load() {
+          const response = await fetch("/samples/next-express-prisma.json");
+          if (!response.ok) {
+            throw new Error(`Could not load bundled demo snapshot (HTTP ${response.status}).`);
+          }
+          return response.json();
+        },
+      };
+      void loadSource(demoSource, view);
+    },
+    [loadSource],
+  );
+
+  const openGitHubDialog = useCallback(() => {
+    setChoosingRepo(false);
+    setGithubRepositories([]);
+    setGithubRepositoriesTruncated(false);
+    setGithubLoadingRepositories(true);
+    setGithubError(null);
+    setGithubDialogOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (session.status === "checking") return;
+    if (session.status !== "connected") setGithubDialogOpen(false);
+    const url = new URL(window.location.href);
+    const previousReturn = url.searchParams.get("github");
+    if (previousReturn && (previousReturn !== "connected" || session.status !== "connected")) {
+      // Support bookmarks and callbacks from the previous connection flow.
+      window.location.replace(`/connect/github?github=${encodeURIComponent(previousReturn)}`);
+      return;
+    }
+    if (previousReturn === "connected" || url.searchParams.get("repositories") === "1") {
+      url.searchParams.delete("github");
+      url.searchParams.delete("repositories");
+      window.history.replaceState(window.history.state, "", url);
+      if (session.status === "connected") openGitHubDialog();
+    }
+  }, [session.status, openGitHubDialog]);
 
   useEffect(() => {
     if (initializedFromQuery.current || typeof window === "undefined") return;
     initializedFromQuery.current = true;
     const params = new URLSearchParams(window.location.search);
     const repoParam = params.get("repo");
+    const sampleParam = params.get("sample");
     const importsParam = params.get("imports") === "1";
     if (importsParam) setIncludeImports(true);
     if (repoParam && repoParam.trim()) {
       setRepoUrlInput(repoParam.trim());
       analyzeGitHubRepo(repoParam.trim(), importsParam);
-    } else if (params.get("sample") === "products") {
-      loadBundledDemoSnapshot("overview");
+    } else if (sampleParam === "products") {
+      loadBundledDemoSnapshot("understand");
     }
   }, [analyzeGitHubRepo, loadBundledDemoSnapshot]);
 
+  const understandingModel = useMemo(() => {
+    return dataset ? buildProjectUnderstanding(dataset) : null;
+  }, [dataset]);
+
+  const journeyCatalog = useMemo(() => {
+    return dataset && understandingModel ? buildUserJourneys(dataset, understandingModel) : null;
+  }, [dataset, understandingModel]);
+
   const handleAnalyzeSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (window.location.pathname === "/") {
+      try {
+        const repository = createGitHubRepositoryDataSource(repoUrlInput, {
+          includeImports,
+        });
+        const params = new URLSearchParams({ repo: repository.label });
+        if (includeImports) params.set("imports", "1");
+        router.push(`/explore?${params.toString()}`);
+        return;
+      } catch (error) {
+        if (!(error instanceof InvalidGitHubUrlError)) throw error;
+      }
+    }
     analyzeGitHubRepo(repoUrlInput, includeImports);
   };
 
-  // Search and selection keep the positions of the loaded graph.
   const projectedGraph = useMemo(() => {
-    return dataset ? projectArchitectureGraph(dataset, verticalGraph) : null;
-  }, [dataset, verticalGraph]);
+    return dataset ? projectArchitectureGraph(dataset, verticalGraph ? "vertical" : layoutPref) : null;
+  }, [dataset, verticalGraph, layoutPref]);
 
-  // Filter visibility without re-running layout.
   const filteredGraph = useMemo(() => {
     if (!projectedGraph) return null;
     return filterProjectedGraph(projectedGraph, {
@@ -266,10 +468,19 @@ export function ExplorerShell() {
     setEnabledEdgeStatuses(new Set(ALL_EDGE_STATUSES));
   }, []);
 
-  const switchView = (view: SampleView) => {
-    setPrimaryView(view);
+  const switchView = (view: WorkspaceView) => {
+    setPrimaryView(view === "investigate" ? "architecture" : view);
+    setFiltersOpen(false);
     setMobilePane(view === "trace" ? "panel" : "graph");
   };
+
+  const activeExperience: TopExperience =
+    primaryView === "understand" ? "understand" : primaryView === "explore" ? "explore" : "investigate";
+
+  const activeInvestigateView: InvestigateView =
+    primaryView === "understand" || primaryView === "explore" || primaryView === "investigate"
+      ? "architecture"
+      : primaryView;
 
   const selectNode = useCallback((nodeId: string) => {
     setPrimaryView("architecture");
@@ -314,274 +525,558 @@ export function ExplorerShell() {
     enabledLayers.size !== ARCHITECTURE_LAYERS.length ||
     enabledEdgeStatuses.size !== ALL_EDGE_STATUSES.length;
 
-  const showStart = !dataset || choosingRepo;
+  const graphView = primaryView === "architecture" || primaryView === "trace";
+
   useEffect(() => {
-    if (!showStart) {
-      window.scrollTo(0, 0);
-      resultHeading.current?.focus({ preventScroll: true });
+    function handleShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || choosingRepo) return;
+      if (event.key === "Escape") setFiltersOpen(false);
+      if (
+        event.key !== "/" ||
+        !graphView ||
+        !searchInput.current ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || event.target.closest("input, textarea, select")))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      searchInput.current.focus();
     }
-  }, [showStart]);
-  const returnToSnapshot = () => {
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [choosingRepo, graphView]);
+
+  const closeRepositoryDialog = useCallback(() => {
     loadSequence.current += 1;
     setLoadingLabel(null);
     setErrorState(null);
     setChoosingRepo(false);
-  };
+  }, []);
+
+  const feedbackNode = (
+    <>
+      {loadingLabel ? (
+        <div className="cs-load-status" role="status" data-testid="explorer-loading-state">
+          <span className="cs-load-spinner" aria-hidden="true" />
+          <div className="cs-load-copy">
+            <strong>Analyzing {loadingLabel}…</strong>
+            <span>Fetching archive & tracing static AST relationships</span>
+          </div>
+        </div>
+      ) : null}
+      {errorState ? (
+        <div className="cs-error" id="analysis-error" role="alert" data-testid="explorer-error-state">
+          <div className="cs-error-head">
+            <strong>{errorState.target}</strong>
+            <span className="cs-error-code">{errorState.code}</span>
+          </div>
+          <p data-testid="error-message">{errorState.message}</p>
+          {dataset ? (
+            <button type="button" className="cs-btn cs-btn-secondary cs-small" onClick={closeRepositoryDialog}>
+              Restore Previous Repository
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+
+  const githubAccountControl = <GitHubAccountControl session={session} onBrowse={openGitHubDialog} />;
+  const githubPicker = githubDialogOpen && session.status === "connected" ? (
+    <GitHubConnectDialog
+      profile={session.profile}
+      accountAccess={session.access === "account"}
+      loading={githubLoadingRepositories}
+      disconnecting={githubDisconnecting}
+      error={githubError}
+      repositories={githubRepositories}
+      truncated={githubRepositoriesTruncated}
+      onDisconnect={disconnectGitHub}
+      onSelectRepository={selectGitHubRepository}
+      onClose={() => setGithubDialogOpen(false)}
+    />
+  ) : null;
+
+  if (!dataset) {
+    return (
+      <div className="cs-start-shell">
+        <RepositoryStart
+          onBrowsePrivate={session.status === "connected" ? openGitHubDialog : undefined}
+          repoUrl={repoUrlInput}
+          includeImports={includeImports}
+          isLoading={loadingLabel !== null}
+          githubAccountControl={githubAccountControl}
+          onUrlChange={setRepoUrlInput}
+          onToggleImports={() => setIncludeImports((previous) => !previous)}
+          onSubmit={handleAnalyzeSubmit}
+          onSample={loadBundledDemoSnapshot}
+          invalid={errorState?.code === "INVALID_URL"}
+          feedback={feedbackNode}
+        />
+        {githubPicker}
+      </div>
+    );
+  }
 
   return (
-    <div className="cs-shell">
-      <header className="cs-masthead">
-        <div className="cs-header-inner">
-          <div className="cs-brand-group">
-            <a href="/" className="cs-brand" aria-label="CodeScope home">
-              <span className="cs-brand-icon"><ExplorerIcon name="layers" size={27} /></span>CodeScope
-            </a>
-            <span className="cs-header-divider" aria-hidden="true" />
-            <span className="cs-workspace-label">Workspace</span>
-          </div>
-          <a href="https://github.com/dhanushka-sys/CodeScope" target="_blank" rel="noreferrer" className="cs-github">
-            <ExplorerIcon name="github" size={16} /> GitHub <ExplorerIcon name="external" size={13} />
+    <div
+      className={`cs-workbench-shell ${graphView ? "is-graph-mode" : ""}`}
+      data-theme={themeMode}
+    >
+      {/* Unified Top SaaS Workspace Header */}
+      <header className="cs-topbar">
+        <div className="cs-topbar-left">
+          <a href="/" className="cs-brand" aria-label="CodeScope home">
+            <span className="cs-brand-mark">
+              <ExplorerIcon name="layers" size={16} />
+            </span>
+            <span className="cs-brand-wordmark">CodeScope</span>
           </a>
+
+          <nav className="cs-view-nav" aria-label="Workspace experiences">
+            {EXPERIENCES.map((exp) => (
+              <button
+                type="button"
+                key={exp.id}
+                aria-current={activeExperience === exp.id ? "page" : undefined}
+                onClick={() => switchView(exp.id)}
+                data-testid={`nav-tab-${exp.id}`}
+                title={exp.subtitle}
+              >
+                <ExplorerIcon name={exp.id} size={15} />
+                <span>{exp.label}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <div className="cs-topbar-right">
+          <div className="cs-repo-pill" title={`${dataset.repository.owner}/${dataset.repository.name} @ ${dataset.repository.commitSha}`}>
+            <ExplorerIcon name="github" size={14} />
+            <span className="cs-repo-slug" data-testid="repo-name">
+              {dataset.repository.owner}/{dataset.repository.name}
+            </span>
+            {dataset.repository.defaultBranch ? (
+              <span className="cs-repo-branch">
+                <ExplorerIcon name="branch" size={12} />
+                {dataset.repository.defaultBranch}
+              </span>
+            ) : null}
+            <code className="cs-repo-sha" title={dataset.repository.commitSha} data-testid="repo-commit-sha">
+              {dataset.repository.commitSha}
+            </code>
+            {dataset.sourceKind === "inline-payload" ? (
+              <span className="cs-sample-tag">Sample</span>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            className="cs-btn cs-btn-secondary cs-small cs-theme-btn"
+            onClick={() => setThemeMode((prev) => (prev === "light" ? "dark" : "light"))}
+            aria-label={`Switch to ${themeMode === "light" ? "dark" : "light"} theme`}
+            title={`Switch to ${themeMode === "light" ? "dark" : "light"} theme`}
+            data-testid="theme-toggle-btn"
+          >
+            <ExplorerIcon name={themeMode === "light" ? "moon" : "sun"} size={14} />
+          </button>
+
+          <button
+            className="cs-btn cs-btn-primary cs-small"
+            type="button"
+            onClick={() => {
+              setErrorState(null);
+              setChoosingRepo(true);
+            }}
+            data-testid="open-repository"
+          >
+            <ExplorerIcon name="plus" size={14} />
+            <span>Change repository</span>
+          </button>
+          {githubAccountControl}
         </div>
       </header>
 
-      <div className="cs-body">
-        {showStart ? (
-          <RepositoryStart repoUrl={repoUrlInput} includeImports={includeImports}
-            onUrlChange={setRepoUrlInput} onToggleImports={() => setIncludeImports((prev) => !prev)}
-            onSubmit={handleAnalyzeSubmit} onSample={loadBundledDemoSnapshot}
-            invalid={errorState?.code === "INVALID_URL" && repoUrlInput.trim() === errorState.target}
-            feedback={<>
-              {loadingLabel && <p className="cs-load-status" role="status" data-testid="explorer-loading-state">
-                <span className="cs-scanner" aria-hidden="true" />Loading analysis for {loadingLabel}…
-              </p>}
-              {errorState && <div className="cs-error" id="analysis-error" role="alert" data-testid="explorer-error-state">
-                <strong>{errorState.target}</strong><p data-testid="error-message">{errorState.message}</p>
-              </div>}
-              {dataset && <button className="cs-sample-link cs-return" type="button" onClick={returnToSnapshot}>
-                {errorState ? "Restore Previous Repository" : "Return to current analysis"} <ExplorerIcon name="arrow" size={14} />
-              </button>}
-            </>}
-          />
-        ) : (
-          <main className="cs-results">
-            <div className="cs-result-heading">
-              <div>
-                <p className="cs-eyebrow"><span className="cs-signal-bars" aria-hidden="true" />
-                  {dataset.sourceKind === "inline-payload" ? "Sample snapshot" : "Repository snapshot"}</p>
-                <h1 ref={resultHeading} tabIndex={-1} data-testid="repo-name">{dataset.repository.owner}/{dataset.repository.name}</h1>
-                <div className="cs-revision"><ExplorerIcon name="branch" size={14} />
-                  <code title={dataset.repository.commitSha} data-testid="repo-commit-sha">{dataset.repository.commitSha}</code>
-                </div>
-              </div>
-              <button className="cs-btn cs-btn-secondary" type="button" onClick={() => setChoosingRepo(true)}>
-                Change repository <ExplorerIcon name="arrow" size={15} />
+      {activeExperience === "investigate" ? (
+        <div className="cs-investigate-subbar">
+          <nav className="cs-investigate-tabs" aria-label="Investigation tools">
+            {INVESTIGATE_VIEWS.filter((view) => detailMode === "detailed" || view.simple).map((view) => (
+              <button
+                type="button"
+                key={view.id}
+                className={`cs-investigate-tab ${activeInvestigateView === view.id ? "is-active" : ""}`}
+                aria-current={activeInvestigateView === view.id ? "page" : undefined}
+                onClick={() => switchView(view.id)}
+                data-testid={`nav-tab-${view.id}`}
+              >
+                <ExplorerIcon name={view.id} size={14} />
+                <span>{view.label}</span>
               </button>
-            </div>
-            <nav className="cs-view-nav" aria-label="Analysis views">
-              {(["overview", "architecture", "trace", "coverage"] as const).map((id) =>
-                <button key={id} type="button" aria-current={primaryView === id ? "page" : undefined}
-                  className={primaryView === id ? "is-active" : ""} onClick={() => switchView(id)} data-testid={`nav-tab-${id}`}>
-                  {id === "trace" ? "Request trace" : id.charAt(0).toUpperCase() + id.slice(1)}
+            ))}
+          </nav>
+
+          <div className="cs-mode-switch" role="group" aria-label="Detail mode">
+            <button
+              type="button"
+              className={detailMode === "simple" ? "is-active" : ""}
+              onClick={() => {
+                setDetailMode("simple");
+                if (primaryView === "coverage" || primaryView === "trace") {
+                  setPrimaryView("architecture");
+                }
+              }}
+              data-testid="mode-simple-btn"
+            >
+              Simple
+            </button>
+            <button
+              type="button"
+              className={detailMode === "detailed" ? "is-active" : ""}
+              onClick={() => setDetailMode("detailed")}
+              data-testid="mode-detailed-btn"
+            >
+              Detailed
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <main className={`cs-workbench-main ${graphView ? "is-full-height" : ""}`}>
+        {primaryView === "understand" && understandingModel ? (
+          <UnderstandWorkspace
+            dataset={dataset}
+            model={understandingModel}
+            onExploreArea={(areaId) => {
+              setFocusedAreaId(areaId ?? null);
+              setPrimaryView("explore");
+            }}
+            onInspectNode={selectNode}
+            onFilterLayerJump={(kind) => {
+              setEnabledLayers(new Set([kind]));
+              setPrimaryView("architecture");
+            }}
+            onOpenInvestigate={(view) => {
+              if (view === "coverage") setDetailMode("detailed");
+              setPrimaryView(view);
+            }}
+          />
+        ) : primaryView === "explore" && understandingModel && journeyCatalog ? (
+          <ExploreJourneysWorkspace
+            key={`${dataset.repository.id}:${dataset.repository.commitSha}:${focusedAreaId ?? "all"}`}
+            understanding={understandingModel}
+            catalog={journeyCatalog}
+            initialAreaId={focusedAreaId}
+            onInspectNode={selectNode}
+            onStartTrace={startTrace}
+          />
+        ) : primaryView === "overview" ? (
+          <div className="cs-page-container">
+            <header className="cs-page-heading">
+              <div>
+                <h1>
+                  {dataset.repository.owner}/{dataset.repository.name}
+                </h1>
+              </div>
+              <div className="cs-page-heading-meta">
+                <span>
+                  Commit{" "}
+                  <code className="cs-inline-code">{dataset.repository.commitSha.slice(0, 7)}</code>
+                </span>
+              </div>
+            </header>
+
+            <SnapshotMetrics dataset={dataset} />
+
+            {detailMode === "simple" ? (
+              <SimpleOverview
+                dataset={dataset}
+                onOpenGraph={() => switchView("architecture")}
+                onOpenTrace={() => switchView("trace")}
+                onInspectNode={selectNode}
+                onSwitchDetailed={() => setDetailMode("detailed")}
+              />
+            ) : (
+              <ArchitectureOverview
+                dataset={dataset}
+                onOpenGraph={() => switchView("architecture")}
+                onOpenTrace={() => switchView("trace")}
+                onInspectNode={selectNode}
+                onInspect={selectEdge}
+                onFilterLayerJump={(kind) => {
+                  setEnabledLayers(new Set([kind]));
+                  switchView("architecture");
+                }}
+              />
+            )}
+          </div>
+        ) : primaryView === "coverage" ? (
+          <div className="cs-page-container">
+            <header className="cs-page-heading">
+              <div>
+                <h1>Coverage & Health</h1>
+              </div>
+              <SnapshotMetrics dataset={dataset} />
+            </header>
+            <section className="cs-coverage-stage">
+              <CoverageDashboard dataset={dataset} onNavigateGraphItem={navigateFromCoverage} />
+            </section>
+          </div>
+        ) : filteredGraph ? (
+          <div className={`cs-ide-workbench ${primaryView === "trace" ? "is-trace" : ""}`}>
+            {/* Toolbar Bar above Graph + Inspector */}
+            <div className="cs-graph-toolbar">
+              <div className="cs-graph-toolbar-left">
+                <h2>
+                  <ExplorerIcon name={primaryView === "trace" ? "trace" : "architecture"} size={16} />
+                  <span>{primaryView === "trace" ? "Request flow" : "Architecture map"}</span>
+                </h2>
+                {activeFiltersApplied ? (
+                  <div className="cs-filter-readout">
+                    <span data-testid="hidden-counts-badge">
+                      Hidden by filters: {filteredGraph.hiddenNodeCount} nodes, {filteredGraph.hiddenEdgeCount} edges
+                    </span>
+                    <button
+                      type="button"
+                      className="cs-link-btn"
+                      onClick={resetFilters}
+                      data-testid="reset-filters-button"
+                    >
+                      Reset filters
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="cs-graph-tools">
+                <label className="cs-search-field">
+                  <ExplorerIcon name="search" size={14} />
+                  <input
+                    ref={searchInput}
+                    type="search"
+                    aria-label="Search architecture elements"
+                    placeholder="Find node, route, model…"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    data-testid="search-input"
+                  />
+                  <kbd>/</kbd>
+                </label>
+
+                {!verticalGraph ? (
+                  <button
+                    type="button"
+                    className="cs-btn cs-btn-secondary cs-small"
+                    onClick={() => setLayoutPref((prev) => (prev === "compact" ? "horizontal" : "compact"))}
+                    title="Toggle compact vs wide lane layout"
+                  >
+                    {layoutPref === "compact" ? "Wide lanes" : "Compact"}
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  className="cs-filter-trigger"
+                  aria-expanded={filtersOpen}
+                  aria-controls="graph-filters"
+                  onClick={() => setFiltersOpen(!filtersOpen)}
+                >
+                  <ExplorerIcon name="settings" size={14} />
+                  <span>Layers</span>
+                  {activeFiltersApplied ? <i aria-hidden="true" /> : null}
                 </button>
-              )}
+              </div>
+            </div>
+
+            {/* Mobile Split Pane Switcher */}
+            <nav className="cs-mobile-tabs" aria-label="Mobile Explorer views">
+              <button
+                type="button"
+                className={`cs-tab-btn ${mobilePane === "graph" ? "is-active" : ""}`}
+                aria-pressed={mobilePane === "graph"}
+                onClick={() => setMobilePane("graph")}
+                data-testid="mobile-tab-graph"
+              >
+                Graph Canvas
+              </button>
+              <button
+                type="button"
+                className={`cs-tab-btn ${mobilePane === "panel" ? "is-active" : ""}`}
+                aria-pressed={mobilePane === "panel"}
+                onClick={() => setMobilePane("panel")}
+                data-testid="mobile-tab-panel"
+              >
+                {primaryView === "trace" ? "Request Trace" : "Inspector"}
+              </button>
             </nav>
-            {primaryView === "overview" ? (
-              <RepositoryOverview dataset={dataset} onOpenGraph={() => switchView("architecture")} onInspect={selectEdge} />
-            ) : primaryView === "coverage" ? (
-              <section className="cs-coverage-stage">
-                <CoverageDashboard dataset={dataset} onNavigateGraphItem={navigateFromCoverage} />
-              </section>
-            ) : filteredGraph && (
-              <div className="cs-workspace-stage">
-                {/* Search & Layer Filter Bar */}
-                <section className="cs-filter-toolbar" aria-label="Graph search and layer filters">
-                  <div className="cs-search-group">
-                    <label htmlFor="architecture-search" className="cs-visually-hidden">
-                      Search architecture elements
-                    </label>
-                    <input
-                      id="architecture-search"
-                      type="search"
-                      className="cs-search-input"
-                      placeholder="Search components, routes, handlers, services, models, paths…"
-                      value={searchQuery}
-                      onChange={(event) => setSearchQuery(event.target.value)}
-                      data-testid="search-input"
-                    />
-                    <div className="cs-filter-summary" data-testid="filter-count-summary">
-                      Showing {filteredGraph.visibleNodes.length} of {filteredGraph.totalNodeCount} nodes ·{" "}
-                      {filteredGraph.visibleEdges.length} of {filteredGraph.totalEdgeCount} edges
-                      {filteredGraph.hiddenNodeCount > 0 || filteredGraph.hiddenEdgeCount > 0 ? (
-                        <span className="cs-hidden-pill" data-testid="hidden-counts-badge">
-                          Hidden by filters: {filteredGraph.hiddenNodeCount} nodes, {filteredGraph.hiddenEdgeCount} edges
-                        </span>
-                      ) : null}
-                    </div>
+
+            {/* 3-Column IDE Grid: [Left Layer Rail] + [Graph Canvas] + [Side Inspector/Trace] */}
+            <div className="cs-ide-grid">
+              <aside
+                id="graph-filters"
+                className={`cs-rail-panel ${filtersOpen ? "is-mobile-open" : ""}`}
+                aria-label="Graph layer and status filters"
+              >
+                <div className="cs-rail-group">
+                  <h3 className="cs-rail-label">Architecture Layers</h3>
+                  <div className="cs-rail-list" role="group" aria-label="Filter graph layers">
+                    {ARCHITECTURE_LAYERS.filter((layer) => layerCounts.has(layer.kind)).map((layer) => (
+                      <button
+                        type="button"
+                        key={layer.kind}
+                        className="cs-layer-filter"
+                        data-kind={layer.kind}
+                        aria-pressed={enabledLayers.has(layer.kind)}
+                        onClick={() => toggleLayer(layer.kind)}
+                        data-testid={`layer-filter-${layer.kind}`}
+                      >
+                        <span className="cs-layer-dot" />
+                        <LayerShapeIcon kind={layer.kind} />
+                        <span>{layer.label}</span>
+                        <span className="cs-layer-total">{layerCounts.get(layer.kind)}</span>
+                      </button>
+                    ))}
                   </div>
+                </div>
 
-                  <div className="cs-filter-chips-row">
-                    <div className="cs-chip-group" role="group" aria-label="Filter by architecture layer">
-                      {ARCHITECTURE_LAYERS.filter(
-                        (meta) => meta.kind !== "file" || (layerCounts.get("file") ?? 0) > 0,
-                      ).map((meta) => {
-                        const active = enabledLayers.has(meta.kind);
-                        const count = layerCounts.get(meta.kind) ?? 0;
-                        return (
-                          <button
-                            key={meta.kind}
-                            type="button"
-                            aria-pressed={active}
-                            className={`cs-filter-chip ${active ? "is-active" : ""}`}
-                            onClick={() => toggleLayer(meta.kind)}
-                            data-testid={`layer-filter-${meta.kind}`}
-                          >
-                            <LayerShapeIcon kind={meta.kind} />
-                            <span>{meta.label}</span>
-                            <span className="cs-chip-count">{count}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="cs-chip-group" role="group" aria-label="Filter by edge status">
-                      {ALL_EDGE_STATUSES.map((status) => {
-                        const active = enabledEdgeStatuses.has(status);
-                        return (
-                          <button
-                            key={status}
-                            type="button"
-                            aria-pressed={active}
-                            className={`cs-filter-chip ${active ? "is-active" : ""}`}
-                            onClick={() => toggleEdgeStatus(status)}
-                            data-testid={`edge-filter-${status}`}
-                          >
-                            <span>{edgeStatusPillLabel(status)}</span>
-                          </button>
-                        );
-                      })}
-
-                      {activeFiltersApplied ? (
+                {detailMode === "detailed" ? (
+                  <div className="cs-rail-group">
+                    <h3 className="cs-rail-label">Edge Confidence</h3>
+                    <div className="cs-rail-list" role="group" aria-label="Filter edge status">
+                      {ALL_EDGE_STATUSES.map((status) => (
                         <button
+                          key={status}
                           type="button"
-                          className="cs-btn cs-btn-secondary cs-small"
-                          onClick={resetFilters}
-                          data-testid="reset-filters-button"
+                          className={`cs-status-filter is-${status}`}
+                          aria-pressed={enabledEdgeStatuses.has(status)}
+                          onClick={() => toggleEdgeStatus(status)}
+                          data-testid={`edge-filter-${status}`}
                         >
-                          Reset Filters
+                          <span className={`cs-status-swatch is-${status}`} aria-hidden="true" />
+                          <span>{edgeStatusPillLabel(status)}</span>
                         </button>
-                      ) : null}
+                      ))}
                     </div>
                   </div>
-                </section>
+                ) : null}
+              </aside>
 
-                {/* Mobile View Toggle */}
-                <nav className="cs-mobile-tabs" aria-label="Mobile Explorer views">
-                  <button
-                    type="button"
-                    className={`cs-tab-btn ${mobilePane === "graph" ? "is-active" : ""}`}
-                    aria-pressed={mobilePane === "graph"}
-                    onClick={() => setMobilePane("graph")}
-                    data-testid="mobile-tab-graph"
-                  >
-                    Graph Canvas
-                  </button>
-                  <button
-                    type="button"
-                    className={`cs-tab-btn ${mobilePane === "panel" ? "is-active" : ""}`}
-                    aria-pressed={mobilePane === "panel"}
-                    onClick={() => setMobilePane("panel")}
-                    data-testid="mobile-tab-panel"
-                  >
-                    {primaryView === "trace" ? "Request Trace" : "Inspector"}
-                  </button>
-                </nav>
+              <section
+                className={`cs-canvas-pane ${mobilePane === "graph" ? "is-mobile-visible" : ""}`}
+                aria-label="Architecture Graph"
+              >
+                <ArchitectureGraphCanvas
+                  key={`${dataset.repository.id}:${dataset.repository.commitSha}:${verticalGraph}:${layoutPref}`}
+                  vertical={verticalGraph}
+                  filtered={filteredGraph}
+                  selectedNodeId={selectedNodeId}
+                  selectedEdgeId={selectedEdgeId}
+                  activeTrace={activeTrace}
+                  onSelectNode={selectNode}
+                  onSelectEdge={selectEdge}
+                  onSelectUnresolved={selectNode}
+                  onClearSelection={clearSelection}
+                />
+              </section>
 
-                <div className="cs-workspace">
-                  <section
-                    className={`cs-canvas-pane ${mobilePane === "graph" ? "is-mobile-visible" : ""}`}
-                    aria-label="Architecture Graph"
-                  >
-                    <ArchitectureGraphCanvas
-                      key={verticalGraph ? "vertical" : "horizontal"}
-                      vertical={verticalGraph}
-                      filtered={filteredGraph}
-                      selectedNodeId={selectedNodeId}
-                      selectedEdgeId={selectedEdgeId}
-                      activeTrace={activeTrace}
+              <aside
+                className={`cs-side-pane ${mobilePane === "panel" ? "is-mobile-visible" : ""}`}
+                aria-label="Inspector and Request Trace"
+              >
+                <div className="cs-panel-heading">
+                  <ExplorerIcon name={primaryView === "trace" ? "trace" : "inspector"} size={16} />
+                  <h2>{primaryView === "trace" ? "Request Path Trace" : "Source Inspector"}</h2>
+                  <div className="cs-panel-heading-tabs">
+                    <button
+                      type="button"
+                      className={`cs-mini-tab ${primaryView === "architecture" ? "is-active" : ""}`}
+                      onClick={() => switchView("architecture")}
+                    >
+                      Inspect
+                    </button>
+                    <button
+                      type="button"
+                      className={`cs-mini-tab ${primaryView === "trace" ? "is-active" : ""}`}
+                      onClick={() => switchView("trace")}
+                    >
+                      Trace
+                    </button>
+                  </div>
+                </div>
+
+                <div className="cs-side-content">
+                  {primaryView === "trace" ? (
+                    <RequestTracePanel
+                      dataset={dataset}
+                      entryNodes={entryNodes}
+                      selectedEntryId={traceEntryId}
+                      trace={activeTrace}
+                      onSelectEntry={setTraceEntryId}
                       onSelectNode={selectNode}
                       onSelectEdge={selectEdge}
-                      onSelectUnresolved={selectNode}
-                      onClearSelection={clearSelection}
+                      onResetFilters={resetFilters}
                     />
-                  </section>
-
-                  <aside
-                    className={`cs-side-pane ${mobilePane === "panel" ? "is-mobile-visible" : ""}`}
-                    aria-label="Inspector and Request Trace"
-                  >
-                    <div className="cs-side-content">
-                      {primaryView === "trace" ? (
-                        <RequestTracePanel
-                          dataset={dataset}
-                          entryNodes={entryNodes}
-                          selectedEntryId={traceEntryId}
-                          trace={activeTrace}
-                          onSelectEntry={setTraceEntryId}
-                          onSelectNode={selectNode}
-                          onSelectEdge={selectEdge}
-                          onResetFilters={resetFilters}
-                        />
-                      ) : selectedNode ? (
-                        <NodeInspector
-                          dataset={dataset}
-                          node={selectedNode}
-                          onSelectNode={selectNode}
-                          onSelectEdge={selectEdge}
-                          onStartTrace={startTrace}
-                        />
-                      ) : selectedEdge ? (
-                        <EdgeInspector
-                          dataset={dataset}
-                          edge={selectedEdge}
-                          onSelectNode={selectNode}
-                        />
-                      ) : (
-                        <div className="cs-inspector-empty" data-testid="inspector-empty">
-                          <h2>Select a node or edge</h2>
-                          <p className="cs-muted cs-small">
-                            Select a graph item to see its source lines and supporting evidence.
-                          </p>
-                          <div className="cs-quick-jump">
-                            <h3>Quick Jump ({filteredGraph.visibleNodes.length} visible)</h3>
-                            <ul className="cs-quick-jump-list">
-                              {filteredGraph.visibleNodes.slice(0, 14).map((item) => (
-                                <li key={item.id}>
-                                  <button
-                                    type="button"
-                                    className="cs-quick-jump-btn"
-                                    onClick={() => selectNode(item.id)}
-                                  >
-                                    <span className="cs-badge cs-badge-neutral">
-                                      {LAYER_META_BY_KIND[item.kind].label}
-                                    </span>
-                                    <span>{item.node.label}</span>
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        </div>
-                      )}
+                  ) : selectedNode ? (
+                    <NodeInspector
+                      dataset={dataset}
+                      node={selectedNode}
+                      onSelectNode={selectNode}
+                      onSelectEdge={selectEdge}
+                      onStartTrace={startTrace}
+                    />
+                  ) : selectedEdge ? (
+                    <EdgeInspector dataset={dataset} edge={selectedEdge} onSelectNode={selectNode} />
+                  ) : (
+                    <div className="cs-inspector-empty" data-testid="inspector-empty">
+                      <h2>Select a node or edge</h2>
+                      <p className="cs-muted cs-small">
+                        Inspect source file paths, UTF-16 ranges, middleware order, and outgoing/incoming connections.
+                      </p>
+                      <div className="cs-quick-jump">
+                        <h3>Quick Jump ({filteredGraph.visibleNodes.length} visible)</h3>
+                        <ul className="cs-quick-jump-list">
+                          {filteredGraph.visibleNodes.slice(0, 14).map((item) => (
+                            <li key={item.id}>
+                              <button
+                                type="button"
+                                className="cs-quick-jump-btn"
+                                onClick={() => selectNode(item.id)}
+                              >
+                                <span className="cs-badge cs-badge-neutral">
+                                  {LAYER_META_BY_KIND[item.kind].label}
+                                </span>
+                                <span>{item.node.label}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     </div>
-                  </aside>
+                  )}
                 </div>
-              </div>
-            )}
-          </main>
-        )}
-      </div>
+              </aside>
+            </div>
+          </div>
+        ) : null}
+      </main>
+
+      {choosingRepo ? (
+        <RepositoryDialog
+          repoUrl={repoUrlInput}
+          includeImports={includeImports}
+          busy={loadingLabel !== null}
+          hasActiveDataset={Boolean(dataset)}
+          onUrlChange={setRepoUrlInput}
+          onToggleImports={() => setIncludeImports((previous) => !previous)}
+          onSubmit={handleAnalyzeSubmit}
+          onSample={loadBundledDemoSnapshot}
+          githubAccountControl={githubAccountControl}
+          onClose={closeRepositoryDialog}
+          invalid={errorState?.code === "INVALID_URL"}
+          feedback={feedbackNode}
+        />
+      ) : null}
+      {githubPicker}
     </div>
   );
 }
-

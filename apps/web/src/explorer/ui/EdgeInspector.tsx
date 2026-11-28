@@ -100,8 +100,8 @@ export function EdgeInspector({ dataset, edge, onSelectNode }: EdgeInspectorProp
         </div>
       </section>
 
-      <section className="cs-section">
-        <h3>Resolution & Provenance</h3>
+      <details className="cs-inspector-properties">
+        <summary>Technical details</summary>
         <dl className="cs-kv-list">
           <div>
             <dt>Visual Classification</dt>
@@ -119,12 +119,12 @@ export function EdgeInspector({ dataset, edge, onSelectNode }: EdgeInspectorProp
             <div>
               <dt>Candidate Reason</dt>
               <dd className="cs-mono cs-small">
-                {edge.candidateReason ? formatCandidateReason(edge.candidateReason) : "None (generic candidate edge)"}
+                {edge.candidateReason ? formatCandidateReason(edge.candidateReason) : "None"}
               </dd>
             </div>
           ) : null}
           <div>
-            <dt>Repository Commit SHA</dt>
+            <dt>Commit SHA</dt>
             <dd className="cs-mono cs-tiny" data-testid="edge-commit-sha">{edge.commitSha}</dd>
           </div>
           <div>
@@ -132,11 +132,11 @@ export function EdgeInspector({ dataset, edge, onSelectNode }: EdgeInspectorProp
             <dd className="cs-mono cs-tiny">{edge.id}</dd>
           </div>
         </dl>
-      </section>
+      </details>
 
       <section className="cs-section">
         <h3>
-          Supporting & Intermediate Evidence ({taggedEvidence.length})
+          Source Evidence ({taggedEvidence.length})
         </h3>
         <p className="cs-muted cs-small">
           {intermediateEvidenceCount > 0

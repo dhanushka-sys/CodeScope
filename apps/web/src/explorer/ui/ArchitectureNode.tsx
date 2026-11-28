@@ -15,8 +15,9 @@ export interface ArchitectureNodeData extends Record<string, unknown> {
 export type ArchitectureFlowNode = Node<ArchitectureNodeData, "architecture">;
 
 function ArchitectureNodeComponent({ data, selected, sourcePosition, targetPosition }: NodeProps<ArchitectureFlowNode>) {
-  const { graphNode, subtitle, unresolvedConnections, traceState, onSelectUnresolved } = data;
+  const { graphNode, unresolvedConnections, traceState, onSelectUnresolved } = data;
   const meta = LAYER_META_BY_KIND[graphNode.kind];
+  const cleanLocation = `${graphNode.source.path}:${graphNode.source.range.start.line}`;
 
   return (
     <div
@@ -44,16 +45,18 @@ function ArchitectureNodeComponent({ data, selected, sourcePosition, targetPosit
         ) : graphNode.kind === "api-call" && graphNode.method ? (
           <span className="cs-method-chip">{graphNode.method}</span>
         ) : graphNode.kind === "prisma-model" && graphNode.mappedTable ? (
-          <span className="cs-method-chip">SQL</span>
-        ) : null}
+          <span className="cs-method-chip">DB</span>
+        ) : (
+          <span className="cs-coord-chip">L{graphNode.source.range.start.line}</span>
+        )}
       </div>
 
       <div className="cs-flow-node-title" title={graphNode.label}>
         {graphNode.label}
       </div>
 
-      <div className="cs-flow-node-subtitle" title={subtitle}>
-        {subtitle}
+      <div className="cs-flow-node-subtitle" title={cleanLocation}>
+        {cleanLocation}
       </div>
 
       {unresolvedConnections.length > 0 ? (
@@ -71,7 +74,7 @@ function ArchitectureNodeComponent({ data, selected, sourcePosition, targetPosit
             ⊘
           </span>
           <span>
-            Unresolved ({unresolvedConnections.length}): {unresolvedConnections[0]?.explanation}
+            Unresolved ({unresolvedConnections.length})
           </span>
         </button>
       ) : null}

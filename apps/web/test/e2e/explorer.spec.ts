@@ -54,6 +54,14 @@ test.describe("CodeScope repository explorer", () => {
     expect(body.code).toBe("invalid_url");
   });
 
+  test("private repository listing requires a GitHub App installation session", async ({ request }) => {
+    const response = await request.get("/api/github/repositories");
+    expect(response.status()).toBe(401);
+    const body = await response.json();
+    expect(body.code).toBe("UNAUTHORIZED");
+    expect(body.error).toMatch(/connect your GitHub account/i);
+  });
+
   test("analyzes GitHub URL, renders the snapshot overview, inspects nodes/edges, filters, searches, traces, and views coverage", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -78,11 +86,34 @@ test.describe("CodeScope repository explorer", () => {
 
     await expect(page.getByTestId("repo-name")).toHaveText("codescope-fixtures/products");
     await expect(page.getByTestId("repo-commit-sha")).toContainText("4d79b991d3ed33b49ddba6e765de56a23b57e81d");
+    // Understand experience is shown first after analyzing a repository
+    await expect(page.getByTestId("understand-workspace")).toBeVisible();
+    await expect(page.getByTestId("project-identity-section")).toContainText("codescope-fixtures / products");
+    await expect(page.getByTestId("visual-application-map")).toBeVisible();
+
+    // Switch to Investigate experience for deep technical graph, overview, trace, and coverage
+    await page.getByTestId("nav-tab-investigate").click();
+    await expect(page.getByTestId("architecture-graph-canvas")).toBeVisible();
+    await expect(page.getByTestId("nav-tab-coverage")).toHaveCount(0);
+
+    // Overview defaults to Simple mode showing main parts, and Detailed mode unlocks full map + Coverage
+    await page.getByTestId("nav-tab-overview").click();
     await expect(page.getByTestId("kpi-confirmed-edges")).toContainText("5");
     await expect(page.getByTestId("kpi-route-coverage")).toContainText("100%");
     await expect(page.getByTestId("kpi-parsed-files")).toContainText("3/5");
     await expect(page.getByTestId("overview-total-nodes")).toHaveText("6");
-    await expect(page.getByTestId("overview-connections-table")).toContainText("Product");
+    await expect(page.getByTestId("snapshot-overview")).toContainText("Frontend Pages");
+
+    await page.getByTestId("mode-detailed-btn").click();
+    await expect(page.getByTestId("nav-tab-coverage")).toBeVisible();
+    await expect(page.getByTestId("architecture-summary-map")).toBeVisible();
+    await expect(page.getByTestId("architecture-group-frontend")).toContainText("Frontend & UI");
+    await expect(page.getByTestId("architecture-component-details")).toHaveCount(0);
+    await page.getByTestId("architecture-group-frontend").click();
+    await expect(page.getByTestId("architecture-component-details")).toContainText("Frontend & UI");
+    await expect(page.getByTestId("architecture-technical-details").getByText("ProductsPage · app/page.tsx:1")).toBeHidden();
+    await page.getByTestId("architecture-technical-details").locator("summary").click();
+    await expect(page.getByTestId("architecture-component-details")).toContainText("app/page.tsx");
 
     // Open the full graph from the snapshot overview.
     await page.getByTestId("expand-architecture-btn").click();
@@ -152,6 +183,7 @@ test.describe("CodeScope repository explorer", () => {
     await page.getByRole("button", { name: /fit view/i }).click();
 
     // View Coverage Dashboard counts
+    await page.getByTestId("mode-detailed-btn").click();
     await page.getByTestId("nav-tab-coverage").click();
     const coverage = page.getByTestId("coverage-dashboard");
     await expect(coverage.getByTestId("cov-snapshot-files")).toHaveText("5");
@@ -189,6 +221,7 @@ test.describe("CodeScope repository explorer", () => {
 
     await page.getByTestId("github-url-input").fill("https://github.com/codescope-fixtures/backend");
     await page.getByTestId("analyze-repo-button").click();
+    await page.getByTestId("nav-tab-investigate").click();
     await page.getByTestId("nav-tab-architecture").click();
 
     await page.getByTestId("graph-node-route").click();
@@ -196,6 +229,7 @@ test.describe("CodeScope repository explorer", () => {
     await expect(page.getByLabel("Request entry point")).toHaveValue(analysis.expressRoutes[0].routeId);
     await expect(page.getByTestId("confirmed-trace-results")).toContainText("listProducts");
 
+    await page.getByTestId("mode-detailed-btn").click();
     await page.getByTestId("nav-tab-coverage").click();
     await expect(page.getByTestId("coverage-dashboard")).toContainText("1 of 1 discovered Express routes");
 
@@ -375,6 +409,7 @@ test.describe("CodeScope repository explorer", () => {
     await page.getByTestId("github-url-input").fill("https://github.com/codescope-fixtures/multi");
     await page.getByTestId("analyze-repo-button").click();
 
+    await page.getByTestId("nav-tab-investigate").click();
     await page.getByTestId("nav-tab-architecture").click();
 
     // Only 3 nodes exist (no invented node for unresolved!)
@@ -399,6 +434,7 @@ test.describe("CodeScope repository explorer", () => {
     await expect(page.getByTestId("confirmed-trace-results")).toContainText("Stopped at unresolved calls");
 
     // Coverage Dashboard keeps Archive skipped files (7) separate from Analysis skipped items (1)
+    await page.getByTestId("mode-detailed-btn").click();
     await page.getByTestId("nav-tab-coverage").click();
     await expect(page.getByTestId("cov-skipped-issues")).toHaveText("1");
     await expect(page.getByTestId("cov-unsupported-issues")).toHaveText("1");
@@ -416,11 +452,17 @@ test.describe("CodeScope repository explorer", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await expect(page.locator(".cs-model img")).toHaveCSS("animation-name", "none");
+    await expect(page.locator(".cs-preview-pulse").first()).toHaveCSS("animation-name", "none");
 
     await page.getByTestId("github-url-input").fill("https://github.com/codescope-fixtures/products");
     await page.getByTestId("analyze-repo-button").click();
 
+    await expect(page.getByTestId("understand-workspace")).toBeVisible();
+    await page.getByTestId("nav-tab-explore").click();
+    await expect(page.getByTestId("explore-journeys-view")).toBeVisible();
+    await page.getByTestId("nav-tab-investigate").click();
+    await expect(page.getByTestId("architecture-graph-canvas")).toBeVisible();
+    await page.getByTestId("nav-tab-overview").click();
     await expect(page.getByTestId("snapshot-overview")).toBeVisible();
     await page.getByTestId("nav-tab-architecture").click();
     await expect(page.getByTestId("architecture-graph-canvas")).toBeVisible();
@@ -439,6 +481,7 @@ test.describe("CodeScope repository explorer", () => {
     );
     expect(hasOverflow).toBe(false);
 
+    await page.getByTestId("mode-detailed-btn").click();
     await page.getByTestId("nav-tab-trace").click();
     await expect(page.getByTestId("confirmed-trace-results")).toContainText("Product");
 
@@ -454,6 +497,9 @@ test.describe("CodeScope repository explorer", () => {
     await expect(page.getByTestId("confirmed-trace-results")).toContainText("Product");
     await expect(page).toHaveURL(/sample=products/);
     await page.reload();
+    await expect(page.getByTestId("understand-workspace")).toBeVisible();
+    await page.getByTestId("nav-tab-investigate").click();
+    await page.getByTestId("nav-tab-overview").click();
     await expect(page.getByTestId("overview-total-nodes")).toHaveText("6");
     await page.getByRole("button", { name: "Change repository" }).click();
     await page.getByTestId("sample-coverage").click();
@@ -469,6 +515,9 @@ test.describe("CodeScope repository explorer", () => {
     await page.route("**/api/analyze", route => route.fulfill({ json: sample }));
     await page.goto("/");
     await page.getByTestId("load-demo-snapshot-btn").click();
+    await expect(page.getByTestId("understand-workspace")).toBeVisible();
+    await page.getByTestId("nav-tab-investigate").click();
+    await page.getByTestId("nav-tab-overview").click();
     await expect(page.getByTestId("kpi-route-coverage")).toHaveText("100%");
     await page.getByRole("button", { name: "Change repository" }).click();
     await expect(page.getByTestId("github-url-input")).toHaveCount(1);
@@ -479,8 +528,213 @@ test.describe("CodeScope repository explorer", () => {
     const request = page.waitForRequest("**/api/analyze");
     await page.getByTestId("analyze-repo-button").click();
     expect((await request).postDataJSON()).toEqual({ url, includeImports: true });
-    await expect(page.getByTestId("snapshot-overview")).toBeVisible();
+    await expect(page.getByTestId("understand-workspace")).toBeVisible();
+    await page.getByTestId("nav-tab-investigate").click();
+    await expect(page.getByTestId("architecture-graph-canvas")).toBeVisible();
     await expect(page).toHaveURL(/imports=1/);
     expect(new URL(page.url()).searchParams.has("sample")).toBe(false);
+  });
+
+  test("redirects valid repository analysis from the landing page to the explorer", async ({ page }) => {
+    const sample = JSON.parse(readFileSync(SAMPLE_JSON_PATH, "utf8"));
+    let capturedBody: { url?: string; includeImports?: boolean } | null = null;
+    await page.route("**/api/analyze", async (route) => {
+      capturedBody = route.request().postDataJSON() as { url?: string; includeImports?: boolean };
+      await route.fulfill({ json: sample });
+    });
+
+    await page.goto("/");
+    await page.getByTestId("github-url-input").fill("https://github.com/codescope-fixtures/products");
+    await page.getByTestId("analyze-repo-button").click();
+
+    await expect(page).toHaveURL(/\/explore\?repo=https%3A%2F%2Fgithub\.com%2Fcodescope-fixtures%2Fproducts/);
+    await expect(page.getByTestId("understand-workspace")).toBeVisible();
+    expect(capturedBody).toEqual({
+      url: "https://github.com/codescope-fixtures/products",
+      includeImports: false,
+    });
+  });
+
+  test("connects in a new tab, updates the original header, and scans a selected private repository", async ({ page, context }) => {
+    const sample = JSON.parse(readFileSync(SAMPLE_JSON_PATH, "utf8"));
+    sample.repository = {
+      ...sample.repository,
+      owner: "Acme",
+      name: "private-service",
+      url: "https://github.com/Acme/private-service",
+      defaultBranch: "main",
+    };
+    sample.analysis.repository = {
+      ...sample.analysis.repository,
+      owner: "Acme",
+      name: "private-service",
+    };
+    let analysisAuthorization = "";
+    let analysisBody = "";
+    let sessionConnected = false;
+
+    await context.route("**/api/github/session", async (route) => {
+      if (route.request().method() === "DELETE") {
+        sessionConnected = false;
+        await route.fulfill({ json: { connected: false } });
+        return;
+      }
+      await route.fulfill({ json: { connected: sessionConnected, profile: sessionConnected ? { login: "Acme" } : null } });
+    });
+    await context.route("**/api/github/repositories", async (route) => {
+      expect(route.request().headers().authorization).toBeUndefined();
+      await route.fulfill({
+        json: {
+          repositories: [{
+            id: 21,
+            owner: "Acme",
+            name: "private-service",
+            fullName: "Acme/private-service",
+            private: true,
+            defaultBranch: "main",
+            url: "https://github.com/Acme/private-service",
+          }],
+          truncated: false,
+        },
+      });
+    });
+    await context.route("**/api/analyze", async (route) => {
+      analysisAuthorization = route.request().headers().authorization ?? "";
+      analysisBody = route.request().postData() ?? "";
+      await route.fulfill({ json: sample });
+    });
+
+    await page.goto("/");
+    await page.getByTestId("github-url-input").fill("https://github.com/Acme/draft");
+    const popup = page.waitForEvent("popup");
+    await page.getByRole("link", { name: /Connect GitHub/ }).click();
+    const connection = await popup;
+    await expect(connection).toHaveURL(/\/connect\/github$/);
+    await expect(connection.getByRole("heading", { name: "GitHub connection" })).toBeVisible();
+
+    // Simulate GitHub's return without installing an app on a real account.
+    await context.route("**/api/github/connect", async (route) => {
+      sessionConnected = true;
+      await route.fulfill({ status: 303, headers: { location: "/connect/github?github=connected" } });
+    });
+    await connection.getByTestId("connect-github-installation").click();
+    await expect(connection.getByRole("heading", { name: "GitHub connected" })).toBeVisible();
+    await expect(page.getByTestId("browse-github-repositories")).toHaveText("Acme");
+    await expect(page.getByTestId("github-url-input")).toHaveValue("https://github.com/Acme/draft");
+    await page.getByTestId("browse-github-repositories").click();
+    await expect(page.getByTestId("github-repository-list")).toContainText("Acme/private-service");
+
+    const analysisRequest = page.waitForRequest("**/api/analyze");
+    await page.getByTestId("github-repository-21").click();
+    await analysisRequest;
+    await expect(page.getByTestId("repo-name")).toHaveText("Acme/private-service");
+    expect(analysisAuthorization).toBe("");
+    expect(analysisBody).not.toContain("token");
+
+    await page.getByTestId("browse-github-repositories").click();
+    await page.getByTestId("disconnect-github").click();
+    await expect(page.getByRole("link", { name: /Connect GitHub/ })).toBeVisible();
+    await expect(connection.getByTestId("connect-github-installation")).toBeVisible();
+    await expect(connection.getByTestId("github-connect-error")).toHaveCount(0);
+  });
+
+  test("waits for the existing session before showing a GitHub action", async ({ page }) => {
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/github/session", async (route) => {
+      await waiting;
+      await route.fulfill({ json: { connected: true, profile: null } });
+    });
+    await page.goto("/explore");
+    await expect(page.getByRole("status", { name: "Checking GitHub connection" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Connect GitHub/ })).toHaveCount(0);
+    release();
+    await expect(page.getByTestId("browse-github-repositories")).toHaveText("GitHub connected");
+    await page.reload();
+    await expect(page.getByTestId("browse-github-repositories")).toHaveText("GitHub connected");
+  });
+
+  test("shows setup errors on the connection page and recovers from a session check failure", async ({ page }) => {
+    await page.route("**/api/github/session", route => route.fulfill({ status: 503 }));
+    await page.goto("/connect/github");
+    await expect(page.getByRole("button", { name: "Retry connection check" })).toBeVisible();
+    await page.unroute("**/api/github/session");
+    await page.getByRole("button", { name: "Retry connection check" }).click();
+    await page.getByTestId("connect-github-installation").click();
+    await expect(page).toHaveURL(/\/connect\/github\?github=setup-required$/);
+    await expect(page.getByTestId("github-connect-error")).toContainText(/one-time GitHub App setup/i);
+    await page.goto("/api/github/setup");
+    await expect(page).toHaveURL(/\/connect\/github\?github=setup-failed$/);
+    await expect(page.getByTestId("github-connect-error")).toContainText(/complete the connection/i);
+  });
+
+  test("renders Understand, Visual Application Map, Main Features, Getting Started, User Journeys, AI fallback, and dark theme", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+
+    await page.goto("/");
+    await page.getByTestId("load-demo-snapshot-btn").click();
+
+    // 1. Default Understand Workspace
+    await expect(page.getByTestId("understand-workspace")).toBeVisible();
+    await expect(page.getByTestId("project-identity-section")).toContainText("codescope-fixtures / products");
+    await expect(page.getByTestId("detected-frameworks-list")).toContainText("Express");
+    await expect(page.getByTestId("detected-frameworks-list")).toContainText("Prisma");
+    await expect(page.getByTestId("summary-provenance-badge")).toContainText("Verified Static Analysis Summary");
+
+    // 2. Interactive Visual Application Map & Area Detail Drawer
+    await page.getByTestId("app-area-card-product").click();
+    const drawer = page.getByTestId("area-detail-drawer");
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText("ProductsPage");
+    await expect(drawer).toContainText("GET /api/products");
+    await expect(drawer).toContainText("Product");
+    await expect(page.getByTestId("ui-navigation-note")).toContainText("not runtime router navigation");
+
+    // 3. Application Overview, Main Features Explorer & Getting Started Guide
+    await expect(page.getByTestId("application-overview-layers")).toContainText("Frontend");
+    await expect(page.getByTestId("main-features-explorer")).toContainText("Product Catalog");
+    await expect(page.getByTestId("getting-started-guide")).toContainText("app/page.tsx");
+    await expect(page.getByTestId("getting-started-guide")).toContainText("prisma/schema.prisma");
+
+    // 4. Optional AI Explain endpoint & graceful deterministic fallback / AI mode
+    await page.getByTestId("generate-ai-summary-btn").click();
+    await expect(page.getByTestId("ai-fallback-notice")).toContainText(/deterministic summary/i);
+
+    await page.route("**/api/understand", async (route) => {
+      await route.fulfill({
+        json: {
+          mode: "ai",
+          provider: "gemini",
+          model: "gemini-2.5-flash",
+          cached: false,
+          usedOptionalSnippets: false,
+          enhancement: {
+            projectSummary: "Gemini explanation: Next.js storefront querying Express API and Prisma Product model.",
+            architectureHighlights: ["End-to-end verified catalog route"],
+            startingRecommendation: "Start inspecting app/page.tsx.",
+            featureNarratives: [{ featureId: "feature:product", summary: "Serves catalog items via /api/products." }],
+            uncertaintyStatement: "Static view excludes runtime branches.",
+          },
+        },
+      });
+    });
+    await page.getByTestId("generate-ai-summary-btn").click();
+    await expect(page.getByTestId("summary-provenance-badge")).toContainText("AI Explanation");
+    await expect(page.getByTestId("project-plain-summary")).toContainText("Gemini explanation");
+
+    // 5. Explore User Journey Experience
+    await page.getByTestId("nav-tab-explore").click();
+    await expect(page.getByTestId("explore-journeys-view")).toBeVisible();
+    await expect(page.getByTestId("journey-limitation-notice")).toContainText(/router navigation/i);
+    await expect(page.getByTestId("journey-timeline")).toContainText("ProductsPage");
+    await expect(page.getByTestId("journey-timeline")).toContainText("GET /api/products");
+    await expect(page.getByTestId("journey-timeline")).toContainText("Product");
+
+    // 6. Theme toggle switches dark/light cleanly
+    await page.getByTestId("theme-toggle-btn").click();
+    await expect(page.locator('[data-theme="dark"]')).toHaveCount(1);
+
+    expect(errors).toEqual([]);
   });
 });

@@ -18,6 +18,7 @@
   "include": [
     "src/explorer/data/**/*.ts",
     "src/explorer/model/**/*.ts",
+    "src/server/ai/**/*.ts",
     "test/unit/**/*.ts"
   ]
 }
