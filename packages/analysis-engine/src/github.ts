@@ -394,6 +394,9 @@ async function fetchGitTreeSource(
   if (tree?.sha !== treeSha || !Array.isArray(tree.tree) || tree.truncated !== false) {
     throw new GitHubImportError("invalid_response", "GitHub returned an invalid repository tree.");
   }
+  if (tree.tree.length > limits.maxEntries) {
+    throw new ArchiveValidationError("LIMIT_EXCEEDED", "GitHub repository tree exceeds the entry limit.");
+  }
 
   const selected: { path: string; sha: string; size: number }[] = [];
   let filesSeen = 0;

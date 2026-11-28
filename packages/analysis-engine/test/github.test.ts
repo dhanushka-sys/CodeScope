@@ -343,6 +343,29 @@ test("imports pinned source blobs when an archive exceeds its download limit", a
   assert.equal(transport.requests.at(-1), `${api}/git/blobs/${sha}`);
 });
 
+test("enforces the entry limit against the complete recursive Git tree", async () => {
+  const treeSha = "c4".repeat(20);
+  const treeEntry = { type: "tree", mode: "040000", sha: "d5".repeat(20), path: "src" };
+  const transport = fakeTransport(
+    Response.json(repositoryMetadata),
+    refResponse(),
+    archiveRedirect(),
+    new Response(null, { headers: { "content-length": "21000000" } }),
+    Response.json({ sha: commit, tree: { sha: treeSha } }),
+    Response.json({ sha: treeSha, truncated: false, tree: [treeEntry, { ...treeEntry, path: "test" }] }),
+  );
+
+  await assert.rejects(
+    importGitHubRepository("https://github.com/Octo/Notes", {
+      fetch: transport.fetch,
+      sourceFallback: true,
+      limits: { maxEntries: 1 },
+    }),
+    { code: "LIMIT_EXCEEDED" },
+  );
+  assert.equal(transport.requests.length, 6);
+});
+
 test("rejects unsafe, cross-repository, and unpinned archive redirects before following them", async () => {
   for (const location of [
     `https://codeload.github.com.evil.test/Octo/Notes/legacy.tar.gz/${commit}`,
