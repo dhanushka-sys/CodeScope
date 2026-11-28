@@ -1,0 +1,1024 @@
+{
+  "repository": {
+    "id": "github:85421",
+    "owner": "codescope-fixtures",
+    "name": "products",
+    "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+    "url": "https://github.com/codescope-fixtures/products",
+    "defaultBranch": "main"
+  },
+  "archive": {
+    "compressedBytes": 931,
+    "expandedBytes": 6144,
+    "entryCount": 5,
+    "retainedFileCount": 5,
+    "skippedFileCount": 0
+  },
+  "files": [
+    {
+      "id": "file:81f887106022ebf747428cf86cc396df8a6de108c97ccb0dc4928a69748796ee",
+      "contentId": "content:60ac27a09d0f2324cc231ea6e0597db5717429e8433910dcc0fb8d368ddc0a96",
+      "path": "app/page.tsx"
+    },
+    {
+      "id": "file:2770d0b23c500e6a8005e09cea581da05459fd50c954951171437446cec4d318",
+      "contentId": "content:b4ddf5d04dc5082d18d6589eec5fd814a280b5d3cc67005d7bd538ba3f18a71a",
+      "path": "package.json"
+    },
+    {
+      "id": "file:75d5863162b2ba6a547392c7abda2abc88ebff082ead7c4a141ec35132625b20",
+      "contentId": "content:70fdda4735306154f9145a26e8cb2a6b84bc9e3a9892a638b53c95d3e3a860f0",
+      "path": "prisma/schema.prisma"
+    },
+    {
+      "id": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+      "contentId": "content:8059554eaf21b41697d28c9ed4259f09df855d4b8806fba02ea1a7d88583af22",
+      "path": "server/app.ts"
+    },
+    {
+      "id": "file:f6d1a700da2787ec4e8db7ecd168428ed82b77b618d5082c71b2365e7c381acb",
+      "contentId": "content:08b2e4a016053a5d3663da7503bddd2c7901ce7310b8960c4ffd08b73fb2e40a",
+      "path": "server/services/products.ts"
+    }
+  ],
+  "analysis": {
+    "repository": {
+      "id": "github:85421",
+      "owner": "codescope-fixtures",
+      "name": "products",
+      "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d"
+    },
+    "nodes": [
+      {
+        "kind": "route",
+        "label": "GET /api/products",
+        "source": {
+          "repositoryId": "github:85421",
+          "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+          "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+          "path": "server/app.ts",
+          "range": {
+            "start": {
+              "offset": 153,
+              "line": 7,
+              "column": 1
+            },
+            "end": {
+              "offset": 258,
+              "line": 9,
+              "column": 3
+            }
+          }
+        },
+        "method": "GET",
+        "routePath": "/api/products",
+        "mountContext": "[\"[\\\"server/app.ts\\\",\\\"app\\\"]\",\"[\\\"[\\\\\\\"server/app.ts\\\\\\\",\\\\\\\"app\\\\\\\"]\\\",\\\"mount:/api\\\",1]\"]",
+        "registrationKey": "[\"[\\\"server/app.ts\\\",\\\"productsRouter\\\"]\",\"get:/products\",1]",
+        "id": "node:0755fd56f4ec0d9c7a7c78e5f6b3234a51dfd850444829f444067a1b6b57122d"
+      },
+      {
+        "kind": "prisma-model",
+        "label": "Product",
+        "modelName": "Product",
+        "source": {
+          "repositoryId": "github:85421",
+          "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+          "fileId": "file:75d5863162b2ba6a547392c7abda2abc88ebff082ead7c4a141ec35132625b20",
+          "path": "prisma/schema.prisma",
+          "range": {
+            "start": {
+              "offset": 132,
+              "line": 10,
+              "column": 1
+            },
+            "end": {
+              "offset": 207,
+              "line": 13,
+              "column": 2
+            }
+          }
+        },
+        "id": "node:38252d2406e3a602eee4f0b0c0fdaa776e09bc2316b852680d892f19664a972c"
+      },
+      {
+        "kind": "handler",
+        "label": "inline callback",
+        "symbol": "[null,\"Anonymous callback\"]:1",
+        "source": {
+          "repositoryId": "github:85421",
+          "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+          "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+          "path": "server/app.ts",
+          "range": {
+            "start": {
+              "offset": 185,
+              "line": 7,
+              "column": 33
+            },
+            "end": {
+              "offset": 257,
+              "line": 9,
+              "column": 2
+            }
+          }
+        },
+        "id": "node:7ba58c60122c3970a15c19bdd9b8cb53cda344724b135fa0c4d7ed16841b7deb"
+      },
+      {
+        "kind": "component",
+        "label": "ProductsPage",
+        "symbol": "[null,\"ProductsPage\"]:1",
+        "source": {
+          "repositoryId": "github:85421",
+          "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+          "fileId": "file:81f887106022ebf747428cf86cc396df8a6de108c97ccb0dc4928a69748796ee",
+          "path": "app/page.tsx",
+          "range": {
+            "start": {
+              "offset": 0,
+              "line": 1,
+              "column": 1
+            },
+            "end": {
+              "offset": 368,
+              "line": 13,
+              "column": 2
+            }
+          }
+        },
+        "id": "node:ca6b3ce6370a0e129d9c8a308baf253c05032b9a4acadccb9ef3ce25209b52ee"
+      },
+      {
+        "kind": "api-call",
+        "label": "GET http://127.0.0.1:4100/api/products",
+        "source": {
+          "repositoryId": "github:85421",
+          "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+          "fileId": "file:81f887106022ebf747428cf86cc396df8a6de108c97ccb0dc4928a69748796ee",
+          "path": "app/page.tsx",
+          "range": {
+            "start": {
+              "offset": 72,
+              "line": 2,
+              "column": 26
+            },
+            "end": {
+              "offset": 115,
+              "line": 2,
+              "column": 69
+            }
+          }
+        },
+        "enclosingSymbol": "[null,\"ProductsPage\"]:1",
+        "callKey": "fetch:1",
+        "method": "GET",
+        "destination": "http://127.0.0.1:4100/api/products",
+        "id": "node:a1a0366755af1c35dab095a2918cc87f44c671662771b9ce1a30742a727434e2"
+      },
+      {
+        "kind": "service",
+        "label": "listProducts",
+        "symbol": "[null,\"listProducts\"]:1",
+        "source": {
+          "repositoryId": "github:85421",
+          "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+          "fileId": "file:f6d1a700da2787ec4e8db7ecd168428ed82b77b618d5082c71b2365e7c381acb",
+          "path": "server/services/products.ts",
+          "range": {
+            "start": {
+              "offset": 84,
+              "line": 5,
+              "column": 1
+            },
+            "end": {
+              "offset": 182,
+              "line": 7,
+              "column": 2
+            }
+          }
+        },
+        "id": "node:276a0257333a0b131f8da7e6ca78d48a33977811426d19f816d3c3888e3b3e74"
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge:622931a2d1cf649aae439c8fa53e77b31a670fb81fe5313a8c3ae826391e876c",
+        "sourceId": "node:0755fd56f4ec0d9c7a7c78e5f6b3234a51dfd850444829f444067a1b6b57122d",
+        "targetId": "node:7ba58c60122c3970a15c19bdd9b8cb53cda344724b135fa0c4d7ed16841b7deb",
+        "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+        "relationship": "handles",
+        "evidence": [
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 153,
+                "line": 7,
+                "column": 1
+              },
+              "end": {
+                "offset": 258,
+                "line": 9,
+                "column": 3
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 185,
+                "line": 7,
+                "column": 33
+              },
+              "end": {
+                "offset": 257,
+                "line": 9,
+                "column": 2
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 261,
+                "line": 11,
+                "column": 1
+              },
+              "end": {
+                "offset": 292,
+                "line": 11,
+                "column": 32
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 102,
+                "line": 4,
+                "column": 7
+              },
+              "end": {
+                "offset": 117,
+                "line": 4,
+                "column": 22
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 0,
+                "line": 1,
+                "column": 1
+              },
+              "end": {
+                "offset": 42,
+                "line": 1,
+                "column": 43
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 277,
+                "line": 11,
+                "column": 17
+              },
+              "end": {
+                "offset": 291,
+                "line": 11,
+                "column": 31
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 125,
+                "line": 5,
+                "column": 7
+              },
+              "end": {
+                "offset": 150,
+                "line": 5,
+                "column": 32
+              }
+            }
+          }
+        ],
+        "explanation": "This callback is registered for the mounted route.",
+        "resolution": "resolved",
+        "confidence": "high"
+      },
+      {
+        "id": "edge:a29b060dd43793d0921064c4d0f2031c5ebaccf2ee4a584d745caf70fe830823",
+        "sourceId": "node:ca6b3ce6370a0e129d9c8a308baf253c05032b9a4acadccb9ef3ce25209b52ee",
+        "targetId": "node:a1a0366755af1c35dab095a2918cc87f44c671662771b9ce1a30742a727434e2",
+        "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+        "relationship": "calls",
+        "evidence": [
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:81f887106022ebf747428cf86cc396df8a6de108c97ccb0dc4928a69748796ee",
+            "path": "app/page.tsx",
+            "range": {
+              "start": {
+                "offset": 0,
+                "line": 1,
+                "column": 1
+              },
+              "end": {
+                "offset": 368,
+                "line": 13,
+                "column": 2
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:81f887106022ebf747428cf86cc396df8a6de108c97ccb0dc4928a69748796ee",
+            "path": "app/page.tsx",
+            "range": {
+              "start": {
+                "offset": 72,
+                "line": 2,
+                "column": 26
+              },
+              "end": {
+                "offset": 115,
+                "line": 2,
+                "column": 69
+              }
+            }
+          }
+        ],
+        "explanation": "This callable contains the fetch expression.",
+        "resolution": "resolved",
+        "confidence": "high"
+      },
+      {
+        "id": "edge:c6d4fda964b18e895c7f8124c4552b5b58887049806b5345ce0fc6e5f391988b",
+        "sourceId": "node:a1a0366755af1c35dab095a2918cc87f44c671662771b9ce1a30742a727434e2",
+        "targetId": "node:0755fd56f4ec0d9c7a7c78e5f6b3234a51dfd850444829f444067a1b6b57122d",
+        "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+        "relationship": "calls",
+        "evidence": [
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:81f887106022ebf747428cf86cc396df8a6de108c97ccb0dc4928a69748796ee",
+            "path": "app/page.tsx",
+            "range": {
+              "start": {
+                "offset": 72,
+                "line": 2,
+                "column": 26
+              },
+              "end": {
+                "offset": 115,
+                "line": 2,
+                "column": 69
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 153,
+                "line": 7,
+                "column": 1
+              },
+              "end": {
+                "offset": 258,
+                "line": 9,
+                "column": 3
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 261,
+                "line": 11,
+                "column": 1
+              },
+              "end": {
+                "offset": 292,
+                "line": 11,
+                "column": 32
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 102,
+                "line": 4,
+                "column": 7
+              },
+              "end": {
+                "offset": 117,
+                "line": 4,
+                "column": 22
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 0,
+                "line": 1,
+                "column": 1
+              },
+              "end": {
+                "offset": 42,
+                "line": 1,
+                "column": 43
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 277,
+                "line": 11,
+                "column": 17
+              },
+              "end": {
+                "offset": 291,
+                "line": 11,
+                "column": 31
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 125,
+                "line": 5,
+                "column": 7
+              },
+              "end": {
+                "offset": 150,
+                "line": 5,
+                "column": 32
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 294,
+                "line": 12,
+                "column": 1
+              },
+              "end": {
+                "offset": 323,
+                "line": 12,
+                "column": 30
+              }
+            }
+          }
+        ],
+        "explanation": "The fetch matches GET /api/products at the origin declared by the Express listener.",
+        "resolution": "resolved",
+        "confidence": "high"
+      },
+      {
+        "id": "edge:1573012be2d096480c908aa0e43a464b2ad5637e39e826cfae8a107b5fb741e1",
+        "sourceId": "node:7ba58c60122c3970a15c19bdd9b8cb53cda344724b135fa0c4d7ed16841b7deb",
+        "targetId": "node:276a0257333a0b131f8da7e6ca78d48a33977811426d19f816d3c3888e3b3e74",
+        "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+        "relationship": "calls",
+        "evidence": [
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 185,
+                "line": 7,
+                "column": 33
+              },
+              "end": {
+                "offset": 257,
+                "line": 9,
+                "column": 2
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:f6d1a700da2787ec4e8db7ecd168428ed82b77b618d5082c71b2365e7c381acb",
+            "path": "server/services/products.ts",
+            "range": {
+              "start": {
+                "offset": 84,
+                "line": 5,
+                "column": 1
+              },
+              "end": {
+                "offset": 182,
+                "line": 7,
+                "column": 2
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 239,
+                "line": 8,
+                "column": 23
+              },
+              "end": {
+                "offset": 253,
+                "line": 8,
+                "column": 37
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+            "path": "server/app.ts",
+            "range": {
+              "start": {
+                "offset": 43,
+                "line": 2,
+                "column": 1
+              },
+              "end": {
+                "offset": 94,
+                "line": 2,
+                "column": 52
+              }
+            }
+          }
+        ],
+        "explanation": "The call resolves by symbol identity to this local callable.",
+        "resolution": "resolved",
+        "confidence": "high"
+      },
+      {
+        "id": "edge:625571c9e24aea2bcdb673636fbd0498f78e73a82795abbbf98027d06a64fa0c",
+        "sourceId": "node:276a0257333a0b131f8da7e6ca78d48a33977811426d19f816d3c3888e3b3e74",
+        "targetId": "node:38252d2406e3a602eee4f0b0c0fdaa776e09bc2316b852680d892f19664a972c",
+        "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+        "relationship": "queries",
+        "evidence": [
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:f6d1a700da2787ec4e8db7ecd168428ed82b77b618d5082c71b2365e7c381acb",
+            "path": "server/services/products.ts",
+            "range": {
+              "start": {
+                "offset": 84,
+                "line": 5,
+                "column": 1
+              },
+              "end": {
+                "offset": 182,
+                "line": 7,
+                "column": 2
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:75d5863162b2ba6a547392c7abda2abc88ebff082ead7c4a141ec35132625b20",
+            "path": "prisma/schema.prisma",
+            "range": {
+              "start": {
+                "offset": 132,
+                "line": 10,
+                "column": 1
+              },
+              "end": {
+                "offset": 207,
+                "line": 13,
+                "column": 2
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:f6d1a700da2787ec4e8db7ecd168428ed82b77b618d5082c71b2365e7c381acb",
+            "path": "server/services/products.ts",
+            "range": {
+              "start": {
+                "offset": 126,
+                "line": 6,
+                "column": 10
+              },
+              "end": {
+                "offset": 179,
+                "line": 6,
+                "column": 63
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:f6d1a700da2787ec4e8db7ecd168428ed82b77b618d5082c71b2365e7c381acb",
+            "path": "server/services/products.ts",
+            "range": {
+              "start": {
+                "offset": 54,
+                "line": 3,
+                "column": 7
+              },
+              "end": {
+                "offset": 81,
+                "line": 3,
+                "column": 34
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:f6d1a700da2787ec4e8db7ecd168428ed82b77b618d5082c71b2365e7c381acb",
+            "path": "server/services/products.ts",
+            "range": {
+              "start": {
+                "offset": 63,
+                "line": 3,
+                "column": 16
+              },
+              "end": {
+                "offset": 81,
+                "line": 3,
+                "column": 34
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:f6d1a700da2787ec4e8db7ecd168428ed82b77b618d5082c71b2365e7c381acb",
+            "path": "server/services/products.ts",
+            "range": {
+              "start": {
+                "offset": 0,
+                "line": 1,
+                "column": 1
+              },
+              "end": {
+                "offset": 46,
+                "line": 1,
+                "column": 47
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:75d5863162b2ba6a547392c7abda2abc88ebff082ead7c4a141ec35132625b20",
+            "path": "prisma/schema.prisma",
+            "range": {
+              "start": {
+                "offset": 54,
+                "line": 5,
+                "column": 1
+              },
+              "end": {
+                "offset": 130,
+                "line": 8,
+                "column": 2
+              }
+            }
+          },
+          {
+            "repositoryId": "github:85421",
+            "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+            "fileId": "file:75d5863162b2ba6a547392c7abda2abc88ebff082ead7c4a141ec35132625b20",
+            "path": "prisma/schema.prisma",
+            "range": {
+              "start": {
+                "offset": 0,
+                "line": 1,
+                "column": 1
+              },
+              "end": {
+                "offset": 52,
+                "line": 3,
+                "column": 2
+              }
+            }
+          }
+        ],
+        "explanation": "This callable invokes Prisma's findMany operation on Product.",
+        "resolution": "resolved",
+        "confidence": "high"
+      }
+    ],
+    "unresolved": [],
+    "expressRoutes": [
+      {
+        "routeId": "node:0755fd56f4ec0d9c7a7c78e5f6b3234a51dfd850444829f444067a1b6b57122d",
+        "complete": true,
+        "steps": [
+          {
+            "kind": "handler",
+            "label": "inline callback",
+            "nodeId": "node:7ba58c60122c3970a15c19bdd9b8cb53cda344724b135fa0c4d7ed16841b7deb",
+            "evidence": [
+              {
+                "repositoryId": "github:85421",
+                "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+                "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+                "path": "server/app.ts",
+                "range": {
+                  "start": {
+                    "offset": 185,
+                    "line": 7,
+                    "column": 33
+                  },
+                  "end": {
+                    "offset": 257,
+                    "line": 9,
+                    "column": 2
+                  }
+                }
+              },
+              {
+                "repositoryId": "github:85421",
+                "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+                "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+                "path": "server/app.ts",
+                "range": {
+                  "start": {
+                    "offset": 261,
+                    "line": 11,
+                    "column": 1
+                  },
+                  "end": {
+                    "offset": 292,
+                    "line": 11,
+                    "column": 32
+                  }
+                }
+              },
+              {
+                "repositoryId": "github:85421",
+                "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+                "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+                "path": "server/app.ts",
+                "range": {
+                  "start": {
+                    "offset": 102,
+                    "line": 4,
+                    "column": 7
+                  },
+                  "end": {
+                    "offset": 117,
+                    "line": 4,
+                    "column": 22
+                  }
+                }
+              },
+              {
+                "repositoryId": "github:85421",
+                "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+                "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+                "path": "server/app.ts",
+                "range": {
+                  "start": {
+                    "offset": 0,
+                    "line": 1,
+                    "column": 1
+                  },
+                  "end": {
+                    "offset": 42,
+                    "line": 1,
+                    "column": 43
+                  }
+                }
+              },
+              {
+                "repositoryId": "github:85421",
+                "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+                "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+                "path": "server/app.ts",
+                "range": {
+                  "start": {
+                    "offset": 277,
+                    "line": 11,
+                    "column": 17
+                  },
+                  "end": {
+                    "offset": 291,
+                    "line": 11,
+                    "column": 31
+                  }
+                }
+              },
+              {
+                "repositoryId": "github:85421",
+                "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+                "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+                "path": "server/app.ts",
+                "range": {
+                  "start": {
+                    "offset": 125,
+                    "line": 5,
+                    "column": 7
+                  },
+                  "end": {
+                    "offset": 150,
+                    "line": 5,
+                    "column": 32
+                  }
+                }
+              },
+              {
+                "repositoryId": "github:85421",
+                "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+                "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+                "path": "server/app.ts",
+                "range": {
+                  "start": {
+                    "offset": 0,
+                    "line": 1,
+                    "column": 1
+                  },
+                  "end": {
+                    "offset": 42,
+                    "line": 1,
+                    "column": 43
+                  }
+                }
+              },
+              {
+                "repositoryId": "github:85421",
+                "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+                "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+                "path": "server/app.ts",
+                "range": {
+                  "start": {
+                    "offset": 153,
+                    "line": 7,
+                    "column": 1
+                  },
+                  "end": {
+                    "offset": 258,
+                    "line": 9,
+                    "column": 3
+                  }
+                }
+              },
+              {
+                "repositoryId": "github:85421",
+                "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+                "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+                "path": "server/app.ts",
+                "range": {
+                  "start": {
+                    "offset": 125,
+                    "line": 5,
+                    "column": 7
+                  },
+                  "end": {
+                    "offset": 150,
+                    "line": 5,
+                    "column": 32
+                  }
+                }
+              },
+              {
+                "repositoryId": "github:85421",
+                "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+                "fileId": "file:01b301e231de77be8c735ff5a9fee6d29b144106b767f20a597e74dfa97e1a46",
+                "path": "server/app.ts",
+                "range": {
+                  "start": {
+                    "offset": 0,
+                    "line": 1,
+                    "column": 1
+                  },
+                  "end": {
+                    "offset": 42,
+                    "line": 1,
+                    "column": 43
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "coverage": {
+      "snapshotFiles": 5,
+      "parsedCodeFiles": 3,
+      "resolvedEdges": 5,
+      "candidateEdges": 0,
+      "unresolvedConnections": 0,
+      "issueCounts": {
+        "index": {
+          "unsupported": 0,
+          "skipped": 0,
+          "ambiguous": 0,
+          "unresolved": 0
+        },
+        "frontend": {
+          "unsupported": 0,
+          "skipped": 0,
+          "ambiguous": 0,
+          "unresolved": 0
+        },
+        "express": {
+          "unsupported": 0,
+          "skipped": 0,
+          "ambiguous": 0,
+          "unresolved": 0
+        },
+        "prisma": {
+          "unsupported": 0,
+          "skipped": 0,
+          "ambiguous": 0,
+          "unresolved": 0
+        },
+        "connections": {
+          "unsupported": 0,
+          "skipped": 0,
+          "ambiguous": 0,
+          "unresolved": 0
+        }
+      },
+      "issues": []
+    }
+  }
+}

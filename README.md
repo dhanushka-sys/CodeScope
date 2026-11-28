@@ -1,1 +1,50 @@
 # CodeScope
+
+CodeScope follows requests through a pinned source repository. The local analyzer discovers Next.js fetch calls, Express routes and handlers, service calls, and Prisma model operations. The browser explorer shows the evidence for each relationship and where a trace becomes uncertain.
+
+## Run locally
+
+Use Node.js 24 or newer and pnpm 11.25.0. Run these commands from the workspace root.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm dev
+```
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) (or `/explore`), paste a public GitHub repository URL (`https://github.com/owner/repo`), and click **Analyze**. The Next.js server route (`POST /api/analyze`) resolves the repository's default branch commit SHA, ingests its archive in memory, and runs static analysis. Use the snapshot overview, architecture graph, request trace, and coverage report to inspect the results. **Try a sample** opens the bundled products snapshot.
+
+## CLI usage (optional)
+
+In a terminal at the workspace root, you can also run the analyzer directly from the CLI:
+
+```sh
+pnpm repo:import https://github.com/owner/repo --analyze --output analysis.json
+```
+
+Each run resolves the current default branch to a full commit SHA. Add `--include-imports` to include file-level dependencies in the graph. An import without either analysis flag produces an inventory.
+
+## Workspace
+
+| Location | Responsibility |
+| --- | --- |
+| `packages/analysis-engine` | GitHub import, safe archive reader, snapshot, static analysis, CLI, engine tests |
+| `apps/web` | Statically exported Next.js app, report validation, graph, inspectors, trace and coverage |
+| `fixtures/next-express-prisma` | Source inputs for the repeatable products example |
+
+## Verification
+
+```sh
+pnpm lint
+pnpm test
+pnpm typecheck
+pnpm build
+pnpm --filter @codescope/web exec playwright install chromium
+pnpm test:e2e
+```
+
+## Documentation
+
+- [Product overview](docs/PRODUCT_OVERVIEW.md) and [feature guide](docs/FEATURES.md)
+- [System architecture](docs/SYSTEM_ARCHITECTURE.md), [data flow](docs/DATA_FLOW.md), and [technology stack](docs/TECH_STACK.md)
+- [Known limitations](docs/KNOWN_LIMITATIONS.md), [testing](docs/TESTING.md), and [deployment](docs/DEPLOYMENT.md)
+- [Local development and importer limits](docs/local-development.md)

@@ -1,0 +1,21 @@
+{
+  "name": "codescope",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @codescope/analysis-engine build && pnpm --filter @codescope/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm --filter @codescope/analysis-engine build && pnpm -r typecheck",
+    "lint": "oxlint --deny-warnings apps/web/app apps/web/src apps/web/test apps/web/*.ts packages/analysis-engine/src packages/analysis-engine/test",
+    "test": "pnpm --filter @codescope/analysis-engine test && pnpm --filter @codescope/web test",
+    "test:e2e": "pnpm --filter @codescope/web test:e2e",
+    "repo:import": "pnpm --filter @codescope/analysis-engine build && node packages/analysis-engine/dist/src/cli.js"
+  },
+  "devDependencies": {
+    "oxlint": "1.95.0"
+  }
+}

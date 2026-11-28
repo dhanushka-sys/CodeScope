@@ -1,0 +1,30 @@
+:root {
+  color-scheme: dark;
+  --cs-bg: #101113;
+  --cs-soft-card: #191b1e;
+  --cs-soft-surface: #22252a;
+  --cs-border: #34373c;
+  --cs-ink: #dbdddf;
+  --cs-ink-strong: #f3f3f2;
+  --cs-ink-muted: #a4a7ad;
+  --cs-accent: #ff995c;
+  --cs-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  background: var(--cs-bg);
+  color: var(--cs-ink);
+  font-family: var(--font-sans), "Segoe UI", system-ui, sans-serif;
+  font-synthesis: none;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  scrollbar-gutter: stable;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, h4, p, figure { margin: 0; }
+button, input, select { color: inherit; font: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+  outline: 2px solid #ffac79;
+  outline-offset: 3px;
+}
+::selection { background: #71442d; color: white; }
