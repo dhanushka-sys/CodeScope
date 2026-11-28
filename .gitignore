@@ -9,3 +9,7 @@ next-env.d.ts
 *.tsbuildinfo
 .env*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
