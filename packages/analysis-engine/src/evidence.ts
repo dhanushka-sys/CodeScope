@@ -95,10 +95,24 @@ export interface Middleware extends AssetBase {
   readonly symbol: string;
 }
 
+export interface PrismaSchemaField {
+  readonly name: string;
+  readonly type: string;
+  readonly optional: boolean;
+  readonly list: boolean;
+  readonly isId: boolean;
+  readonly isUnique: boolean;
+  readonly isRelation: boolean;
+  readonly ignored: boolean;
+  readonly relationModel?: string;
+  readonly source: SourceReference;
+}
+
 export interface PrismaModel extends AssetBase {
   readonly kind: 'prisma-model';
   readonly modelName: string;
   readonly mappedTable?: string;
+  readonly schemaFields?: readonly PrismaSchemaField[];
 }
 
 export type SourceAsset = FileAsset | Component | Route | ApiCall | Service | Handler | Middleware | PrismaModel;

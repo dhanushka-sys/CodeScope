@@ -39,6 +39,37 @@ test("loads standalone AnalysisResult without CLI envelope", () => {
   assert.equal(dataset.result.nodes.length, 6);
 });
 
+test("validates optional Prisma schema fields while keeping older model payloads readable", () => {
+  const base = loadControlledFixtureEnvelope().analysis;
+  const model = base.nodes.find((node) => node.kind === "prisma-model");
+  assert.ok(model);
+  const schemaField = {
+    name: "id",
+    type: "Int",
+    optional: false,
+    list: false,
+    isId: true,
+    isUnique: false,
+    isRelation: false,
+    ignored: false,
+    source: model.source,
+  };
+  const withSchema = {
+    ...base,
+    nodes: base.nodes.map((node) => node.id === model.id ? { ...node, schemaFields: [schemaField] } : node),
+  };
+  const normalized = validateAndNormalizeAnalysis(withSchema);
+  const normalizedModel = normalized.analysis.nodes.find((node) => node.kind === "prisma-model");
+  assert.equal(normalizedModel?.kind, "prisma-model");
+  assert.deepEqual(normalizedModel?.kind === "prisma-model" ? normalizedModel.schemaFields : undefined, [schemaField]);
+  assert.throws(() => validateAndNormalizeAnalysis({
+    ...withSchema,
+    nodes: withSchema.nodes.map((node) => node.kind === "prisma-model"
+      ? { ...node, schemaFields: [{ ...schemaField, optional: "yes" }] }
+      : node),
+  }), (error: unknown) => error instanceof AnalysisValidationError && error.code === "INVALID_NODE");
+});
+
 test("supports async AnalysisDataSource abstraction for future remote API integration", async () => {
   const envelope = loadControlledFixtureEnvelope();
   const dataset = await loadExplorerDataset(createInlinePayloadDataSource(envelope.analysis, "remote-source"));

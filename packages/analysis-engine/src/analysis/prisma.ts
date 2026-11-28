@@ -2,6 +2,7 @@ import ts from "typescript";
 import {
   createSourceReference,
   type PrismaModel,
+  type PrismaSchemaField,
   type RepositoryFile,
   type RepositorySnapshot,
   type SourceReference,
@@ -161,6 +162,7 @@ function splitMembers(body: readonly Token[], text: string): Token[][] {
 
 function extractModel(file: RepositoryFile, block: SchemaBlock, issues: AnalysisIssue[]): ModelFact {
   const fields: ModelField[] = [];
+  const schemaFields: PrismaSchemaField[] = [];
   let mappedTable: string | undefined;
   let ignored = false;
   const source = blockReference(file, block);
@@ -183,7 +185,24 @@ function extractModel(file: RepositoryFile, block: SchemaBlock, issues: Analysis
       issues.push(issue("unsupported", "Prisma model member is outside supported field syntax.", [evidence]));
       continue;
     }
-    if (tokens.some((token, index) => token.text === "@" && tokens[index + 1]?.text === "ignore")) {
+    const ignoredField = tokens.some((token, index) => token.text === "@" && tokens[index + 1]?.text === "ignore");
+    const attributes = new Set(tokens.flatMap((token, index) =>
+      token.text === "@" && identifier.test(tokens[index + 1]?.text ?? "") ? [tokens[index + 1]!.text] : []));
+    const typeIndex = tokens.indexOf(second);
+    const optional = tokens[typeIndex + 1]?.text === "?";
+    const list = tokens[typeIndex + 1]?.text === "[" && tokens[typeIndex + 2]?.text === "]";
+    schemaFields.push({
+      name: first.text,
+      type: second.text,
+      optional,
+      list,
+      isId: attributes.has("id"),
+      isUnique: attributes.has("unique"),
+      isRelation: attributes.has("relation"),
+      ignored: ignoredField,
+      source: evidence,
+    });
+    if (ignoredField) {
       issues.push(issue("skipped", "Prisma marks this field as ignored.", [evidence]));
       continue;
     }
@@ -193,7 +212,14 @@ function extractModel(file: RepositoryFile, block: SchemaBlock, issues: Analysis
   const modelName = block.name.text;
   if (ignored) issues.push(issue("skipped", "Prisma marks this model as unavailable to generated client delegates.", [source]));
   return {
-    model: { kind: "prisma-model", label: modelName, modelName, source, ...(mappedTable === undefined ? {} : { mappedTable }) },
+    model: {
+      kind: "prisma-model",
+      label: modelName,
+      modelName,
+      source,
+      ...(mappedTable === undefined ? {} : { mappedTable }),
+      schemaFields,
+    },
     ignored,
     fields,
   };
@@ -358,6 +384,16 @@ export function resolvePrisma(facts: PrismaFacts): PrismaResolution {
   }
 
   const uniqueModels = facts.modelFacts.filter(({ model }) => modelNames.get(model.modelName)?.length === 1);
+  const resolvedModels = new Map<ModelFact, PrismaModel>();
+  for (const fact of uniqueModels) {
+    const schemaFields = fact.model.schemaFields?.map((field) => {
+      const targets = modelNames.get(field.type);
+      return targets?.length === 1
+        ? { ...field, isRelation: true, relationModel: targets[0]!.model.modelName }
+        : field;
+    });
+    resolvedModels.set(fact, { ...fact.model, ...(schemaFields === undefined ? {} : { schemaFields }) });
+  }
   for (const entries of modelNames.values()) {
     if (entries.length > 1) issues.push(issue("ambiguous", "Duplicate Prisma model declarations prevent model identity resolution.",
       entries.map(({ model }) => model.source)));
@@ -375,14 +411,19 @@ export function resolvePrisma(facts: PrismaFacts): PrismaResolution {
     } else if (!candidate) {
       issues.push(issue("unresolved", "The Prisma delegate does not match an available model in the schema.", operation.evidence));
     } else {
-      operations.push({ ...operation, model: candidate.model, evidence: [...operation.evidence, candidate.model.source, ...facts.clientSchema] });
+      operations.push({
+        ...operation,
+        model: resolvedModels.get(candidate)!,
+        evidence: [...operation.evidence, candidate.model.source, ...facts.clientSchema],
+      });
     }
   }
 
   const relations: PrismaRelation[] = [];
-  for (const { model, fields } of uniqueModels) {
+  for (const fact of uniqueModels) {
+    const model = resolvedModels.get(fact)!;
     const byTarget = new Map<string, SourceReference[]>();
-    for (const field of fields) {
+    for (const field of fact.fields) {
       const targets = modelNames.get(field.type);
       if (!targets) continue;
       if (targets.length > 1) {
@@ -395,9 +436,10 @@ export function resolvePrisma(facts: PrismaFacts): PrismaResolution {
       }
     }
     for (const [targetName, fieldsEvidence] of byTarget) {
-      const target = modelNames.get(targetName)![0]!.model;
+      const targetFact = modelNames.get(targetName)![0]!;
+      const target = resolvedModels.get(targetFact)!;
       relations.push({ source: model, target, evidence: [model.source, ...fieldsEvidence, target.source] });
     }
   }
-  return { models: uniqueModels.map(({ model }) => model), operations, relations, issues };
+  return { models: uniqueModels.map((fact) => resolvedModels.get(fact)!), operations, relations, issues };
 }

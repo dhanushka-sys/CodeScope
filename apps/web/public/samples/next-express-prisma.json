@@ -98,6 +98,64 @@
             }
           }
         },
+        "schemaFields": [
+          {
+            "name": "id",
+            "type": "Int",
+            "optional": false,
+            "list": false,
+            "isId": true,
+            "isUnique": false,
+            "isRelation": false,
+            "ignored": false,
+            "source": {
+              "repositoryId": "github:85421",
+              "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+              "fileId": "file:75d5863162b2ba6a547392c7abda2abc88ebff082ead7c4a141ec35132625b20",
+              "path": "prisma/schema.prisma",
+              "range": {
+                "start": {
+                  "offset": 150,
+                  "line": 11,
+                  "column": 3
+                },
+                "end": {
+                  "offset": 191,
+                  "line": 11,
+                  "column": 44
+                }
+              }
+            }
+          },
+          {
+            "name": "name",
+            "type": "String",
+            "optional": false,
+            "list": false,
+            "isId": false,
+            "isUnique": false,
+            "isRelation": false,
+            "ignored": false,
+            "source": {
+              "repositoryId": "github:85421",
+              "commitSha": "4d79b991d3ed33b49ddba6e765de56a23b57e81d",
+              "fileId": "file:75d5863162b2ba6a547392c7abda2abc88ebff082ead7c4a141ec35132625b20",
+              "path": "prisma/schema.prisma",
+              "range": {
+                "start": {
+                  "offset": 194,
+                  "line": 12,
+                  "column": 3
+                },
+                "end": {
+                  "offset": 205,
+                  "line": 12,
+                  "column": 14
+                }
+              }
+            }
+          }
+        ],
         "id": "node:38252d2406e3a602eee4f0b0c0fdaa776e09bc2316b852680d892f19664a972c"
       },
       {

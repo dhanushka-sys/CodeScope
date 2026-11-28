@@ -57,6 +57,13 @@ test("extracts PostgreSQL Prisma models, table mapping and relation fields with 
   const [source] = result.models;
   assert.ok(source);
   assert.match(excerpt(repo, source.source), /^model User \{[\s\S]+@@map\("app_users"\)\n\}$/u);
+  assert.deepEqual(source.schemaFields?.map(({ name, type, optional, list, isId, isUnique, isRelation }) =>
+    ({ name, type, optional, list, isId, isUnique, isRelation })), [
+    { name: "id", type: "Int", optional: false, list: false, isId: true, isUnique: false, isRelation: false },
+    { name: "posts", type: "Post", optional: false, list: true, isId: false, isUnique: false, isRelation: true },
+  ]);
+  assert.equal(source.schemaFields?.[0]?.source.path, "prisma/schema.prisma");
+  assert.equal(result.models[1]?.schemaFields?.find(({ name }) => name === "author")?.relationModel, "User");
   assert.deepEqual(result.relations.map(({ source: from, target: to }) => [from.modelName, to.modelName]), [
     ["User", "Post"], ["Post", "User"],
   ]);
@@ -66,6 +73,23 @@ test("extracts PostgreSQL Prisma models, table mapping and relation fields with 
     'author User @relation("Author", fields: [authorId], references: [id])', "reviewers User[]",
   ]);
   assert.deepEqual(result.issues, []);
+});
+
+test("records optional fields, field-level unique keys, and ignored schema fields", () => {
+  const { result } = analyze({
+    "prisma/schema.prisma": schema.replace(
+      "id Int @id",
+      "id Int @id\n  email String? @unique\n  legacyCode String @ignore",
+    ),
+  });
+  const user = result.models.find(({ modelName }) => modelName === "User");
+  assert.deepEqual(user?.schemaFields?.map(({ name, optional, isUnique, ignored }) =>
+    ({ name, optional, isUnique, ignored })), [
+    { name: "id", optional: false, isUnique: false, ignored: false },
+    { name: "email", optional: true, isUnique: true, ignored: false },
+    { name: "legacyCode", optional: false, isUnique: false, ignored: true },
+    { name: "posts", optional: false, isUnique: false, ignored: false },
+  ]);
 });
 
 test("resolves canonical Prisma constructor aliases, re-exported clients and static delegates with evidence", () => {

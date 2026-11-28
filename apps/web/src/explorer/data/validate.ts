@@ -104,6 +104,13 @@ function requireString(value: unknown, code: ValidationErrorCode, label: string,
   return value;
 }
 
+function requireBoolean(value: unknown, code: ValidationErrorCode, label: string, path: string): boolean {
+  if (typeof value !== "boolean") {
+    fail(code, `${label} must be a boolean.`, path);
+  }
+  return value;
+}
+
 function requireNonEmptyTrimmedString(value: unknown, code: ValidationErrorCode, label: string, path: string): string {
   const str = requireString(value, code, label, path);
   if (!str.trim()) fail(code, `${label} must not be blank.`, path);
@@ -272,6 +279,28 @@ function validateNode(value: unknown, repository: RepositoryRevision, seenIds: S
       if (record.mappedTable !== undefined && typeof record.mappedTable !== "string") {
         fail("INVALID_NODE", "Prisma mappedTable must be a string when present.", `${path}.mappedTable`);
       }
+      let schemaFields: Extract<GraphNode, { kind: "prisma-model" }>["schemaFields"];
+      if (record.schemaFields !== undefined) {
+        schemaFields = requireArray(record.schemaFields, "INVALID_NODE", "Prisma schemaFields must be an array.", `${path}.schemaFields`)
+          .map((item, index) => {
+            const fieldPath = `${path}.schemaFields[${index}]`;
+            const field = requireRecord(item, "INVALID_NODE", "Prisma schema field must be an object.", fieldPath);
+            return {
+              name: requireString(field.name, "INVALID_NODE", "Prisma field name", `${fieldPath}.name`),
+              type: requireString(field.type, "INVALID_NODE", "Prisma field type", `${fieldPath}.type`),
+              optional: requireBoolean(field.optional, "INVALID_NODE", "Prisma field optional", `${fieldPath}.optional`),
+              list: requireBoolean(field.list, "INVALID_NODE", "Prisma field list", `${fieldPath}.list`),
+              isId: requireBoolean(field.isId, "INVALID_NODE", "Prisma field isId", `${fieldPath}.isId`),
+              isUnique: requireBoolean(field.isUnique, "INVALID_NODE", "Prisma field isUnique", `${fieldPath}.isUnique`),
+              isRelation: requireBoolean(field.isRelation, "INVALID_NODE", "Prisma field isRelation", `${fieldPath}.isRelation`),
+              ignored: requireBoolean(field.ignored, "INVALID_NODE", "Prisma field ignored", `${fieldPath}.ignored`),
+              ...(field.relationModel === undefined ? {} : {
+                relationModel: requireString(field.relationModel, "INVALID_NODE", "Prisma relationModel", `${fieldPath}.relationModel`),
+              }),
+              source: validateSourceReference(field.source, repository, `${fieldPath}.source`),
+            };
+          });
+      }
       return {
         id,
         kind,
@@ -279,6 +308,7 @@ function validateNode(value: unknown, repository: RepositoryRevision, seenIds: S
         source,
         modelName,
         ...(record.mappedTable === undefined ? {} : { mappedTable: record.mappedTable }),
+        ...(schemaFields === undefined ? {} : { schemaFields }),
       };
     }
   }
