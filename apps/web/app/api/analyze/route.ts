@@ -2,10 +2,18 @@ import { NextResponse } from "next/server";
 import {
   analyzeRepository,
   ArchiveValidationError,
+  extractRepositoryProjectProfile,
   GitHubImportError,
   importRepositoryInventory,
 } from "@codescope/analysis-engine";
 import { InvalidGitHubUrlError, normalizeGitHubRepositoryUrl } from "../../../src/explorer/model/github-url";
+import {
+  createGitHubInstallationAccessToken,
+  getGitHubInstallationId,
+  GitHubAppRequestError,
+} from "../../../src/server/github-app";
+
+import { getGitHubAccountSession } from "../../../src/server/github-account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,12 +27,17 @@ function statusForGitHubError(error: GitHubImportError): number {
   switch (error.code) {
     case "invalid_url":
       return 400;
+    case "repository_unavailable":
     case "not_public":
       return 404;
     case "rate_limited":
       return 429;
     case "timeout":
       return 504;
+    case "unauthorized":
+      return 401;
+    case "forbidden":
+      return 403;
     case "unsafe_redirect":
     case "invalid_response":
     case "github_error":
@@ -55,7 +68,7 @@ export async function POST(request: Request) {
 
   if (!body || typeof body !== "object" || typeof body.url !== "string") {
     return NextResponse.json(
-      { code: "invalid_url", error: "Provide a public GitHub repository URL in the `url` field." },
+      { code: "invalid_url", error: "Provide a GitHub repository URL in the `url` field." },
       { status: 400 },
     );
   }
@@ -66,38 +79,63 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof InvalidGitHubUrlError
       ? error.message
-      : "Enter a valid public GitHub repository URL (https://github.com/owner/repo).";
+      : "Enter a valid GitHub repository URL (https://github.com/owner/repo).";
     return NextResponse.json({ code: "invalid_url", error: message }, { status: 400 });
   }
 
   const includeImports = body.includeImports === true;
 
   try {
-    const { snapshot, repositoryUrl, defaultBranch, archiveMetrics } = await importRepositoryInventory(normalizedUrl, {
+    const account = getGitHubAccountSession(request);
+    const installationId = account ? undefined : getGitHubInstallationId(request);
+    const accessToken = account?.accessToken ?? (installationId ? await createGitHubInstallationAccessToken(installationId) : undefined);
+    const { snapshot, repositoryUrl, defaultBranch, repositoryDescription, archiveMetrics } = await importRepositoryInventory(normalizedUrl, {
       timeoutMs: 60_000,
+      sourceFallback: true,
+      limits: { maxCompressedBytes: 32 * 1024 * 1024 },
+      ...(accessToken === undefined ? {} : { accessToken }),
     });
     const analysis = analyzeRepository(snapshot, { includeImports });
+    const projectProfile = extractRepositoryProjectProfile(snapshot);
 
-    return NextResponse.json({
-      repository: { ...snapshot.repository, url: repositoryUrl, defaultBranch },
-      archive: archiveMetrics,
-      files: snapshot.files.map(({ id, contentId, path }) => ({ id, contentId, path })),
-      analysis,
-    });
+    return NextResponse.json(
+      {
+        repository: {
+          ...snapshot.repository,
+          url: repositoryUrl,
+          defaultBranch,
+          ...(repositoryDescription === undefined ? {} : { description: repositoryDescription }),
+        },
+        archive: archiveMetrics,
+        files: snapshot.files.map(({ id, contentId, path }) => ({ id, contentId, path })),
+        projectProfile,
+        analysis,
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
   } catch (error) {
     if (error instanceof GitHubImportError) {
       return NextResponse.json(
         { code: error.code.toUpperCase(), error: error.message },
-        { status: statusForGitHubError(error) },
+        { status: statusForGitHubError(error), headers: { "cache-control": "no-store" } },
+      );
+    }
+    if (error instanceof GitHubAppRequestError) {
+      return NextResponse.json(
+        { code: "GITHUB_APP_ERROR", error: error.message },
+        { status: error.status, headers: { "cache-control": "no-store" } },
       );
     }
     if (error instanceof ArchiveValidationError) {
       return NextResponse.json(
         { code: error.code, error: error.message },
-        { status: statusForArchiveError(error) },
+        { status: statusForArchiveError(error), headers: { "cache-control": "no-store" } },
       );
     }
     const message = error instanceof Error ? error.message : "Failed to analyze the GitHub repository.";
-    return NextResponse.json({ code: "ANALYSIS_FAILED", error: message }, { status: 500 });
+    return NextResponse.json(
+      { code: "ANALYSIS_FAILED", error: message },
+      { status: 500, headers: { "cache-control": "no-store" } },
+    );
   }
 }

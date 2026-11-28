@@ -64,7 +64,10 @@ export function createInlinePayloadDataSource(payload: unknown, label = "Analysi
 
 export function createGitHubRepositoryDataSource(
   repoUrlInput: string,
-  options: { readonly includeImports?: boolean; readonly fetcher?: typeof fetch } = {},
+  options: {
+    readonly includeImports?: boolean;
+    readonly fetcher?: typeof fetch;
+  } = {},
 ): AnalysisDataSource {
   const normalized = normalizeGitHubRepositoryUrl(repoUrlInput);
   const fetcher = options.fetcher ?? fetch;
@@ -75,9 +78,8 @@ export function createGitHubRepositoryDataSource(
     async load() {
       const response = await fetcher("/api/analyze", {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({
           url: normalized.url,
           includeImports: Boolean(options.includeImports),

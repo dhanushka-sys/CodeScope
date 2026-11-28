@@ -27,6 +27,7 @@ export interface ArchiveFile {
 }
 
 export interface ArchiveMetrics {
+  readonly source?: "git-tree";
   readonly compressedBytes: number;
   readonly expandedBytes: number;
   readonly entryCount: number;
@@ -52,6 +53,7 @@ export class ArchiveValidationError extends Error {
 
 const excludedDirectories = new Set([
   ".git",
+  ".gradle",
   ".next",
   ".turbo",
   "build",
@@ -59,6 +61,7 @@ const excludedDirectories = new Set([
   "dist",
   "node_modules",
   "out",
+  "target",
 ]);
 // oxlint-disable-next-line no-control-regex -- reject control characters in repository paths
 const unsafeNameCharacters = /[\u0000-\u001f\u007f\ufffd<>:"|?*\\]/u;
@@ -91,6 +94,7 @@ export function resolveArchiveLimits(overrides: Partial<ArchiveLimits> = {}): Ar
 export async function readRepositoryArchive(
   input: Readable,
   limitOverrides?: Partial<ArchiveLimits>,
+  skipOversizedFiles = false,
 ): Promise<RepositoryArchive> {
   const limits = resolveArchiveLimits(limitOverrides);
   const compressed = countBytes(limits.maxCompressedBytes, "Compressed archive");
@@ -126,12 +130,14 @@ export async function readRepositoryArchive(
       registerPath(paths, segments, type);
 
       if (type === "directory") continue;
-      if (size > limits.maxFileBytes) {
-        throw new ArchiveValidationError("LIMIT_EXCEEDED", "Archive entry exceeds the per-file byte limit.");
-      }
 
       const path = segments.slice(1).join("/");
-      const retain = isSourceFile(path);
+      const sourceFile = isSourceFile(path);
+      if (sourceFile && size > limits.maxFileBytes && !skipOversizedFiles) {
+        throw new ArchiveValidationError("LIMIT_EXCEEDED", "Archive entry exceeds the per-file byte limit.");
+      }
+      const retain = sourceFile && size <= limits.maxFileBytes;
+
       const chunks: Uint8Array[] = [];
       let byteLength = 0;
 
@@ -397,14 +403,13 @@ function registerPath(
   }
 }
 
-function isSourceFile(path: string): boolean {
+export function isSourceFile(path: string): boolean {
   const segments = path.toLowerCase().split("/");
   const file = segments.pop() ?? "";
   return (
     !segments.some((segment) => excludedDirectories.has(segment)) &&
-    (/\.(?:[cm]?[jt]s|[jt]sx|prisma)$/u.test(file) ||
-      file === "package.json" ||
-      file === "jsconfig.json" ||
+    (/\.(?:[cm]?[jt]sx?|prisma|java|py|go|rs|cs|kts?|php|rb|swift|scala|sc|c|h|cc|cpp|cxx|hh|hpp|hxx|sql|graphql|gql|proto)$/u.test(file) ||
+      /^(?:package\.json|jsconfig\.json|pom\.xml|build\.gradle(?:\.kts)?|settings\.gradle(?:\.kts)?|go\.mod|cargo\.toml|pyproject\.toml|requirements\.txt|gemfile|composer\.json)$/u.test(file) ||
       /^tsconfig(?:\..+)?\.json$/u.test(file))
   );
 }

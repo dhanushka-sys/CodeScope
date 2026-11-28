@@ -18,6 +18,7 @@ export async function importRepositoryInventory(
     snapshot,
     repositoryUrl: repository.url,
     defaultBranch: repository.defaultBranch,
+    ...(repository.description ? { repositoryDescription: repository.description } : {}),
     archiveMetrics: archive.metrics,
   };
 }

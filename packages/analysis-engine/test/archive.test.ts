@@ -84,6 +84,28 @@ test("reads a single-root gzip archive and retains sorted UTF-8 source without r
   });
 });
 
+test("retains Java and other source languages for repository inventory without executing them", async () => {
+  const tar = await makeTar([
+    { name: "multi-language/src/Main.java", body: "class Main {}\n" },
+    { name: "multi-language/app/main.py", body: "def main(): pass\n" },
+    { name: "multi-language/cmd/app.go", body: "package main\n" },
+    { name: "multi-language/src/lib.rs", body: "pub fn run() {}\n" },
+    { name: "multi-language/src/main.ts", body: "export {};\n" },
+    { name: "multi-language/target/generated/Skip.java", body: "class Skip {}\n" },
+  ]);
+  const archive = await read(gzipSync(tar));
+
+  assert.deepEqual(archive.files.map(({ path }) => path), [
+    "app/main.py",
+    "cmd/app.go",
+    "src/Main.java",
+    "src/lib.rs",
+    "src/main.ts",
+  ]);
+  assert.equal(archive.metrics.retainedFileCount, 5);
+  assert.equal(archive.metrics.skippedFileCount, 1);
+});
+
 test("supports long PAX paths and an archive with an implicit root directory", async () => {
   const path = `src/${"a".repeat(110)}.ts`;
   const tar = await makeTar([{ name: `root/${path}` }]);
@@ -149,7 +171,8 @@ test("enforces streamed compressed, expanded, entry, retained, and per-file limi
     { name: "root/", type: "directory" },
     { name: "root/a.ts" },
     { name: "root/b.ts" },
-    { name: "root/ignored.bin", body: Buffer.alloc(256 * 1024) },
+    { name: "root/oversized.ts", body: "a".repeat(256 * 1024) },
+    { name: "root/assets/demo.mp4", body: Buffer.alloc(4096) },
   ]);
   const compressed = gzipSync(tar);
   for (const [limits, message] of [
@@ -161,6 +184,15 @@ test("enforces streamed compressed, expanded, entry, retained, and per-file limi
   ] as const) {
     await assert.rejects(read(compressed, limits), hasArchiveError("LIMIT_EXCEEDED", message));
   }
+
+  // Non-source binary assets larger than maxFileBytes are skipped cleanly without triggering per-file source limit.
+  const mediaTar = await makeTar([
+    { name: "root/a.ts" },
+    { name: "root/media/demo.mp4", body: Buffer.alloc(1024) },
+  ]);
+  const mediaArchive = await read(gzipSync(mediaTar), { maxFileBytes: 100 });
+  assert.equal(mediaArchive.files.length, 1);
+  assert.equal(mediaArchive.metrics.skippedFileCount, 1);
 });
 
 test("cancels the input stream when validation fails while download is still open", { timeout: 2_000 }, async () => {

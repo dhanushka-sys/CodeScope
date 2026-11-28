@@ -25,13 +25,13 @@ function hasDisallowedUrlChar(value: string): boolean {
 }
 
 /**
- * Normalizes and strictly validates a public GitHub repository URL.
+ * Normalizes and strictly validates a GitHub repository URL.
  * Accepts canonical `https://github.com/owner/repo` URLs (with optional trailing `/` or `.git`).
  */
 export function normalizeGitHubRepositoryUrl(input: string): NormalizedGitHubRepo {
   const trimmed = input.trim();
   if (!trimmed) {
-    throw new InvalidGitHubUrlError("Enter a public GitHub repository URL (e.g. https://github.com/owner/repo).");
+    throw new InvalidGitHubUrlError("Enter a GitHub repository URL (e.g. https://github.com/owner/repo).");
   }
 
   if (hasDisallowedUrlChar(trimmed)) {
@@ -42,7 +42,7 @@ export function normalizeGitHubRepositoryUrl(input: string): NormalizedGitHubRep
   const match = /^https:\/\/github\.com\/([a-z0-9-]+)\/([a-z0-9_.-]+?)(?:\.git)?\/?$/i.exec(candidate);
 
   if (!match) {
-    throw new InvalidGitHubUrlError("Only public GitHub repository URLs (https://github.com/owner/repo) are supported.");
+    throw new InvalidGitHubUrlError("Only GitHub repository URLs (https://github.com/owner/repo) are supported.");
   }
 
   const [, owner, name] = match;

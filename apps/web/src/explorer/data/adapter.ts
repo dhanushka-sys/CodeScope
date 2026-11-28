@@ -151,6 +151,7 @@ export function createExplorerDataset(
     repository: validated.repository,
     ...(validated.archiveMetrics === undefined ? {} : { archiveMetrics: validated.archiveMetrics }),
     ...(validated.files === undefined ? {} : { files: validated.files }),
+    ...(validated.projectProfile === undefined ? {} : { projectProfile: validated.projectProfile }),
     result: validated.analysis,
     indexes: buildExplorerIndexes(validated.analysis),
   };

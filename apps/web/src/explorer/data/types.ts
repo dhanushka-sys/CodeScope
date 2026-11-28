@@ -5,6 +5,7 @@ import type {
   ExpressRouteChain,
   GraphEdge,
   GraphNode,
+  RepositoryProjectProfile,
   RepositoryRevision,
   UnresolvedConnection,
 } from "@codescope/analysis-engine";
@@ -22,12 +23,14 @@ export interface CliFileInventoryEntry {
 export interface CliRepositoryMetadata extends RepositoryRevision {
   readonly url?: string;
   readonly defaultBranch?: string;
+  readonly description?: string;
 }
 
 export interface CliAnalysisEnvelope {
   readonly repository: CliRepositoryMetadata;
   readonly archive?: ArchiveMetrics;
   readonly files?: readonly CliFileInventoryEntry[];
+  readonly projectProfile?: RepositoryProjectProfile;
   readonly analysis: AnalysisResult;
 }
 
@@ -60,6 +63,7 @@ export interface ExplorerDataset {
   readonly repository: CliRepositoryMetadata;
   readonly archiveMetrics?: ArchiveMetrics;
   readonly files?: readonly CliFileInventoryEntry[];
+  readonly projectProfile?: RepositoryProjectProfile;
   readonly result: AnalysisResult;
   readonly indexes: ExplorerIndexes;
 }

@@ -9,6 +9,7 @@ import type {
   ExpressRouteChain,
   GraphEdge,
   GraphNode,
+  RepositoryProjectProfile,
   RepositoryRevision,
   SourcePosition,
   SourceReference,
@@ -48,6 +49,7 @@ export interface ValidatedAnalysisPayload {
   readonly repository: CliRepositoryMetadata;
   readonly archiveMetrics?: ArchiveMetrics;
   readonly files?: readonly CliFileInventoryEntry[];
+  readonly projectProfile?: RepositoryProjectProfile;
   readonly analysis: AnalysisResult;
 }
 
@@ -561,6 +563,7 @@ function validateAnalysisResult(value: unknown, path: string): AnalysisResult {
 function validateArchiveMetrics(value: unknown, path: string): ArchiveMetrics {
   const record = requireRecord(value, "INVALID_SCHEMA", "Archive metrics must be an object.", path);
   return {
+    ...(record.source === "git-tree" ? { source: "git-tree" } : {}),
     compressedBytes: requireSafeInt(record.compressedBytes, 0, "INVALID_SCHEMA", "compressedBytes", `${path}.compressedBytes`),
     expandedBytes: requireSafeInt(record.expandedBytes, 0, "INVALID_SCHEMA", "expandedBytes", `${path}.expandedBytes`),
     entryCount: requireSafeInt(record.entryCount, 0, "INVALID_SCHEMA", "entryCount", `${path}.entryCount`),
@@ -580,6 +583,50 @@ function validateFilesInventory(value: unknown, path: string): CliFileInventoryE
       path: requireRepositoryPath(record.path, "INVALID_SCHEMA", `${itemPath}.path`),
     };
   });
+}
+
+function validateProjectProfile(value: unknown, path: string): RepositoryProjectProfile {
+  const record = requireRecord(value, "INVALID_SCHEMA", "Project profile must be an object.", path);
+  const packagesList = requireArray(record.packages, "INVALID_SCHEMA", "Project profile packages must be an array.", `${path}.packages`);
+  const packages = packagesList.map((entry, idx) => {
+    const itemPath = `${path}.packages[${idx}]`;
+    const pkg = requireRecord(entry, "INVALID_SCHEMA", "Package manifest summary must be an object.", itemPath);
+    const frameworksList = requireArray(pkg.frameworks, "INVALID_SCHEMA", "Package frameworks must be an array.", `${itemPath}.frameworks`);
+    const scriptsList = requireArray(pkg.scripts, "INVALID_SCHEMA", "Package scripts must be an array.", `${itemPath}.scripts`);
+    return {
+      path: requireRepositoryPath(pkg.path, "INVALID_SCHEMA", `${itemPath}.path`),
+      ...(pkg.name === undefined ? {} : { name: requireString(pkg.name, "INVALID_SCHEMA", "Package name", `${itemPath}.name`) }),
+      ...(pkg.description === undefined
+        ? {}
+        : { description: requireString(pkg.description, "INVALID_SCHEMA", "Package description", `${itemPath}.description`, true) }),
+      frameworks: frameworksList.map((fw, fwIdx) => {
+        const fwRecord = requireRecord(fw, "INVALID_SCHEMA", "Framework signal must be an object.", `${itemPath}.frameworks[${fwIdx}]`);
+        const category = requireString(fwRecord.category, "INVALID_SCHEMA", "Framework category", `${itemPath}.frameworks[${fwIdx}].category`);
+        if (!["frontend", "backend", "database", "language", "styling", "testing", "tooling"].includes(category)) {
+          fail("INVALID_SCHEMA", `Invalid framework category "${category}".`, `${itemPath}.frameworks[${fwIdx}].category`);
+        }
+        return {
+          name: requireString(fwRecord.name, "INVALID_SCHEMA", "Framework name", `${itemPath}.frameworks[${fwIdx}].name`),
+          category: category as RepositoryProjectProfile["packages"][number]["frameworks"][number]["category"],
+        };
+      }),
+      scripts: scriptsList.map((script, sIdx) =>
+        requireString(script, "INVALID_SCHEMA", "Package script", `${itemPath}.scripts[${sIdx}]`),
+      ),
+    };
+  });
+
+  const readmePath = record.readmePath === undefined ? undefined : requireRepositoryPath(record.readmePath, "INVALID_SCHEMA", `${path}.readmePath`);
+  const readmeSummary =
+    record.readmeSummary === undefined
+      ? undefined
+      : requireString(record.readmeSummary, "INVALID_SCHEMA", "README summary", `${path}.readmeSummary`, true);
+
+  return {
+    packages,
+    ...(readmePath === undefined ? {} : { readmePath }),
+    ...(readmeSummary === undefined ? {} : { readmeSummary }),
+  };
 }
 
 /**
@@ -629,20 +676,35 @@ export function validateAndNormalizeAnalysis(payload: unknown): ValidatedAnalysi
       );
     }
 
+    let description: string | undefined;
+    if (envelopeRepoRecord.description !== undefined) {
+      description = requireString(
+        envelopeRepoRecord.description,
+        "INVALID_REPOSITORY",
+        "Repository description",
+        "$.repository.description",
+        true,
+      ).trim();
+    }
+
     const repository: CliRepositoryMetadata = {
       ...analysis.repository,
       ...(url === undefined ? {} : { url }),
       ...(defaultBranch === undefined ? {} : { defaultBranch }),
+      ...(description ? { description } : {}),
     };
 
     const archiveMetrics = root.archive === undefined ? undefined : validateArchiveMetrics(root.archive, "$.archive");
     const files = root.files === undefined ? undefined : validateFilesInventory(root.files, "$.files");
+    const projectProfile =
+      root.projectProfile === undefined ? undefined : validateProjectProfile(root.projectProfile, "$.projectProfile");
 
     return {
       format: "cli-envelope",
       repository,
       ...(archiveMetrics === undefined ? {} : { archiveMetrics }),
       ...(files === undefined ? {} : { files }),
+      ...(projectProfile === undefined ? {} : { projectProfile }),
       analysis,
     };
   }

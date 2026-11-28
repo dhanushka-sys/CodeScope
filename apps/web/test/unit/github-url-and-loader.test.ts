@@ -50,10 +50,14 @@ test("createGitHubRepositoryDataSource posts normalized URL to /api/analyze and 
   const sample = loadControlledFixtureEnvelope();
   let capturedUrl = "";
   let capturedBody = "";
+  let capturedAuthorization: string | null = null;
+  let capturedCredentials: RequestCredentials | undefined;
 
   const fetcher: typeof fetch = async (input, init) => {
     capturedUrl = String(input);
     capturedBody = String(init?.body ?? "");
+    capturedAuthorization = new Headers(init?.headers).get("authorization");
+    capturedCredentials = init?.credentials;
     return Response.json(sample);
   };
 
@@ -68,6 +72,8 @@ test("createGitHubRepositoryDataSource posts normalized URL to /api/analyze and 
     url: "https://github.com/codescope-fixtures/products",
     includeImports: true,
   });
+  assert.equal(capturedAuthorization, null);
+  assert.equal(capturedCredentials, "same-origin");
   assert.equal(dataset.sourceKind, "remote-api");
   assert.equal(dataset.repository.owner, "codescope-fixtures");
 });
