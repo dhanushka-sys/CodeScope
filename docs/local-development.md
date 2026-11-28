@@ -9,7 +9,7 @@ pnpm typecheck
 pnpm build
 ```
 
-Run `pnpm dev` and open [the local explorer](http://127.0.0.1:3000/explore). Use the CLI for imports.
+Run `pnpm dev` and open [the local explorer](http://127.0.0.1:3000/explore). The web server hosts both the interface and repository-analysis API routes. Public GitHub repositories can be analyzed directly. To browse private repositories without pasting a token, configure and install a GitHub App using the [GitHub App setup guide](GITHUB_APP_SETUP.md). The app must have read-only `Contents` and `Metadata` permissions and be installed on the account with selected repository access.
 
 ```sh
 pnpm repo:import https://github.com/expressjs/express
@@ -20,9 +20,9 @@ pnpm repo:import --help
 
 Run from the workspace root to save the file there. Drop the saved JSON into the explorer. Use `--include-imports` for a graph of local module dependencies alongside supported request flows. See [Testing](TESTING.md) for lint and browser checks.
 
-The importer uses public, unauthenticated GitHub requests. It resolves the default branch to a full commit SHA before requesting a gzip-compressed tar archive. The CLI prints the revision, archive counts, and file inventory with stable IDs and content IDs. `--analyze` adds the graph data, ordered Express steps, unresolved connections, and coverage reasons. The engine retains source text in the returned in-memory snapshot. The CLI emits source coordinates instead of raw file bodies.
+The importer resolves the default branch to a full commit SHA before requesting a gzip-compressed tar archive. For private imports, the web server creates a temporary GitHub App installation token with read-only repository permissions; the CLI continues to use public unauthenticated requests. The CLI prints the revision, archive counts, and file inventory with stable IDs and content IDs. `--analyze` adds the graph data, ordered Express steps, unresolved connections, and coverage reasons. The engine retains source text in the returned in-memory snapshot. The CLI emits source coordinates instead of raw file bodies.
 
-Default limits are 20 MiB compressed, 100 MiB expanded, 10,000 archive entries, 1,000 retained source files, 2 MiB per regular file, and 60 seconds for the import. The importer keeps UTF-8 TypeScript, JavaScript, Prisma schemas, and supported project manifests or compiler configs. It checks archive paths before filtering entries. Repositories with links, unsafe or conflicting paths, unsupported tar entries, or any limit violation are rejected as a whole.
+The web importer allows up to 32 MiB compressed, 100 MiB expanded, 10,000 archive entries, 1,000 retained source files, and 60 seconds. It skips files over 2 MiB and can read selected source directly from the pinned Git tree for large archives. Coverage reports excluded files. The importer keeps UTF-8 TypeScript, JavaScript, Java, Python, Go, and other supported source files, schemas, and project manifests. Additional languages appear in the inventory. Relationship analysis is limited to the frameworks and languages listed in the product documentation. Archive downloads are checked for unsafe or conflicting paths and unsupported entries before analysis.
 
 The controlled fixture at `fixtures/next-express-prisma` is input data. The test suite packages its files into an archive, provides the archive through an in-process GitHub transport, and checks that two archive entry orders produce the same inventory and analysis. The automatic trace follows `ProductsPage` through `fetch`, `GET /api/products`, its Express handler, and `listProducts` to the Prisma `Product` model. The fixture needs no package installation, framework startup, GitHub credentials, or database.
 

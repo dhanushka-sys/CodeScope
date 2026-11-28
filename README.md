@@ -11,7 +11,9 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000) (or `/explore`), paste a public GitHub repository URL (`https://github.com/owner/repo`), and click **Analyze**. The Next.js server route (`POST /api/analyze`) resolves the repository's default branch commit SHA, ingests its archive in memory, and runs static analysis. Use the snapshot overview, architecture graph, request trace, and coverage report to inspect the results. **Try a sample** opens the bundled products snapshot.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) (or `/explore`), paste a GitHub repository URL (`https://github.com/owner/repo`), and click **Map repository**. Public repositories work without a connection. To browse private repositories, click **Connect GitHub** and install the configured CodeScope GitHub App on your account or organization, selecting the repositories to grant. No personal access token is requested or pasted. The app owner must configure GitHub App credentials on the server first; see the [GitHub App setup guide](docs/GITHUB_APP_SETUP.md). Use HTTPS when hosting the app.
+
+The Next.js server routes resolve the repository's default-branch commit SHA, ingest its archive in memory, and run static analysis. The architecture overview groups analyzer results into major system layers; select a layer or connection for evidence and expand technical details for paths. Other retained languages, including Java, are inventoried but are not yet traced by the relationship analyzer. **Try a sample** opens the bundled products snapshot.
 
 ## CLI usage (optional)
 
@@ -28,7 +30,7 @@ Each run resolves the current default branch to a full commit SHA. Add `--includ
 | Location | Responsibility |
 | --- | --- |
 | `packages/analysis-engine` | GitHub import, safe archive reader, snapshot, static analysis, CLI, engine tests |
-| `apps/web` | Statically exported Next.js app, report validation, graph, inspectors, trace and coverage |
+| `apps/web` | Next.js app and API routes, report validation, architecture graph, inspectors, trace and coverage |
 | `fixtures/next-express-prisma` | Source inputs for the repeatable products example |
 
 ## Verification
@@ -47,4 +49,5 @@ pnpm test:e2e
 - [Product overview](docs/PRODUCT_OVERVIEW.md) and [feature guide](docs/FEATURES.md)
 - [System architecture](docs/SYSTEM_ARCHITECTURE.md), [data flow](docs/DATA_FLOW.md), and [technology stack](docs/TECH_STACK.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md), [testing](docs/TESTING.md), and [deployment](docs/DEPLOYMENT.md)
+- [GitHub App connection setup](docs/GITHUB_APP_SETUP.md)
 - [Local development and importer limits](docs/local-development.md)

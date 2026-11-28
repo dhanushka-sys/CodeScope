@@ -9,20 +9,18 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm build
 ```
 
-The engine compiles to `packages/analysis-engine/dist`. Next.js exports the web app to `apps/web/out`. Keep the CLI and its installed workspace dependencies on the machine that will analyze repositories.
+The engine compiles to `packages/analysis-engine/dist`. Next.js builds static pages and assets plus dynamic server routes under `apps/web/.next`. The API routes need a Node.js-capable Next.js host; this application is not a static-only export.
 
 ## Serve the explorer
 
-Publish the **contents** of `apps/web/out` at the root of a static HTTP origin. Serve `index.html` at `/`, map `/explore` to `explore.html`, and serve the generated `_next` assets and `samples/next-express-prisma.json` at their original paths. Configure the host to serve the generated 404 page for unknown routes.
-
-To preview the exact export on loopback from the workspace root, run
+Run the production server from the workspace root with
 
 ```sh
-pnpm --filter @codescope/web exec node test/e2e/static-server.mjs
+pnpm --filter @codescope/web start
 ```
 
-Open [the production preview](http://127.0.0.1:4173/explore), hard-refresh the route and load the sample. The preview server is the same local server used by the browser tests. Stop it before running the suite on the same port.
+The service serves the app and handles `POST /api/analyze`, `GET /api/github/repositories`, and GitHub App setup/session routes. Deploy the Next.js server output to a supported Node.js host, or use a platform adapter that preserves these routes. Static pages may be cached, but do not cache authenticated API responses.
 
 ## Operating model
 
-The web host serves application assets and the controlled sample. Developers run imports in their own terminal and open exported reports locally. The browser requires JavaScript. GitHub imports require outbound HTTPS to GitHub's API and archive endpoints. Following an evidence link opens the referenced revision on GitHub. No application database, hosted analysis service, or provider-specific deployment credentials are needed for this baseline.
+The web server performs imports and analysis in memory and needs outbound HTTPS access to GitHub's API, app-installation, and archive endpoints. Configure a GitHub App with read-only Contents and Metadata permissions and set `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, and `GITHUB_SESSION_SECRET` as server environment secrets. See [GitHub App connection setup](GITHUB_APP_SETUP.md). Host over HTTPS and apply your hosting provider's request/logging controls. CodeScope stores a signed installation ID in an HttpOnly cookie and creates temporary read-only installation tokens server-side; it does not persist those tokens or the repository contents. Following an evidence link opens the referenced revision on GitHub. No application database or hosted analysis service is required.
