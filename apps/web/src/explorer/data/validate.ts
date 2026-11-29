@@ -63,6 +63,7 @@ const VALID_NODE_KINDS: readonly GraphNode["kind"][] = [
   "service",
   "handler",
   "middleware",
+  "event-hook",
   "prisma-model",
 ];
 const VALID_RELATIONSHIPS: readonly EdgeRelationship[] = [
@@ -77,6 +78,7 @@ const VALID_RELATIONSHIPS: readonly EdgeRelationship[] = [
 const VALID_CANDIDATE_REASONS: readonly CandidateReason[] = [
   "multiple-route-matches",
   "incomplete-dispatch",
+  "conditional-origin",
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -247,6 +249,15 @@ function validateNode(value: unknown, repository: RepositoryRevision, seenIds: S
       const symbol = requireString(record.symbol, "INVALID_NODE", "Node symbol", `${path}.symbol`);
       return { id, kind, label, source, symbol };
     }
+    case "event-hook":
+      return {
+        id,
+        kind,
+        label,
+        source,
+        eventName: requireNonEmptyTrimmedString(record.eventName, "INVALID_NODE", "Event name", `${path}.eventName`),
+        registrationKey: requireNonEmptyTrimmedString(record.registrationKey, "INVALID_NODE", "Event registration key", `${path}.registrationKey`),
+      };
     case "route": {
       const method = requireString(record.method, "INVALID_NODE", "Route method", `${path}.method`);
       const routePath = requireString(record.routePath, "INVALID_NODE", "Route path", `${path}.routePath`);
@@ -459,7 +470,7 @@ function validateExpressRouteChain(
     fail("INVALID_SCHEMA", "Express route complete flag must be a boolean.", `${path}.complete`);
   }
   const stepsRaw = requireArray(record.steps, "INVALID_SCHEMA", "Express route steps must be an array.", `${path}.steps`);
-  const steps = stepsRaw.map((stepRaw, idx) => {
+  const steps = stepsRaw.map((stepRaw, idx): ExpressRouteChain["steps"][number] => {
     const stepPath = `${path}.steps[${idx}]`;
     const step = requireRecord(stepRaw, "INVALID_SCHEMA", "Express route step must be an object.", stepPath);
     const kind = requireString(step.kind, "INVALID_SCHEMA", "Express step kind", `${stepPath}.kind`);
@@ -475,10 +486,15 @@ function validateExpressRouteChain(
       }
     }
     const evidence = validateEvidenceArray(step.evidence, repository, `${stepPath}.evidence`, false);
+    const resolution = step.resolution;
+    if (resolution !== undefined && resolution !== "resolved" && resolution !== "unresolved") {
+      fail("INVALID_SCHEMA", "Invalid Express dispatch step resolution.", `${stepPath}.resolution`);
+    }
     return {
       kind: kind as "middleware" | "handler",
       label,
       ...(nodeId === undefined ? {} : { nodeId }),
+      ...(resolution === undefined ? {} : { resolution }),
       evidence,
     };
   });
@@ -528,6 +544,8 @@ function validateCoverage(value: unknown, repository: RepositoryRevision, path: 
 
   const issuesRaw = requireArray(record.issues, "INVALID_COVERAGE", "coverage.issues must be an array.", `${path}.issues`);
   const issues = issuesRaw.map((item, idx) => validateIssue(item, repository, `${path}.issues[${idx}]`));
+  const entries = record.entryPoints === undefined ? undefined :
+    requireRecord(record.entryPoints, "INVALID_COVERAGE", "Expected analysis entry points.", `${path}.entryPoints`);
 
   return {
     snapshotFiles,
@@ -535,6 +553,13 @@ function validateCoverage(value: unknown, repository: RepositoryRevision, path: 
     resolvedEdges,
     candidateEdges,
     unresolvedConnections,
+    ...(record.databaseOperations === undefined ? {} : {
+      databaseOperations: requireSafeInt(record.databaseOperations, 0, "INVALID_COVERAGE", "databaseOperations", `${path}.databaseOperations`),
+    }),
+    ...(entries ? { entryPoints: {
+      frontend: validateEvidenceArray(entries.frontend, repository, `${path}.entryPoints.frontend`, false),
+      backend: validateEvidenceArray(entries.backend, repository, `${path}.entryPoints.backend`, false),
+    } } : {}),
     issueCounts,
     issues,
   };

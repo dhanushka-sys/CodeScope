@@ -308,6 +308,7 @@ function classifyApplicationType(
   frameworks: readonly DetectedTechnologyItem[],
   languages: readonly LanguageSummaryItem[],
 ): string {
+  const hasEventHooks = dataset.result.nodes.some((node) => node.kind === "event-hook");
   const hasFrontend =
     dataset.result.nodes.some((n) => n.kind === "component" || n.kind === "api-call") ||
     frameworks.some((f) => f.category === "frontend");
@@ -318,6 +319,9 @@ function classifyApplicationType(
     dataset.result.nodes.some((n) => n.kind === "prisma-model") ||
     frameworks.some((f) => f.category === "database");
 
+  if (hasEventHooks && !hasFrontend && !dataset.result.nodes.some((node) => node.kind === "route")) {
+    return "Event-driven TypeScript / JavaScript Plugin";
+  }
   if (hasFrontend && hasBackendApi && hasDatabase) {
     return "Full-stack Web Application (Frontend + API + Database)";
   }
@@ -391,6 +395,10 @@ export function buildProjectUnderstanding(dataset: ExplorerDataset): ProjectUnde
   }
   if (prismaModels.length > 0) {
     characteristics.push(`Prisma database schema with ${prismaModels.length} ${prismaModels.length === 1 ? "model" : "models"}`);
+  }
+  const eventHookCount = nodes.filter((node) => node.kind === "event-hook").length;
+  if (eventHookCount > 0) {
+    characteristics.push(`${eventHookCount} statically registered lifecycle ${eventHookCount === 1 ? "event hook" : "event hooks"}`);
   }
   if (coverage.totals.resolvedEdges === 0 && nodes.length === 0) {
     characteristics.push("No Next.js/Express/Prisma application entrypoints detected in retained files");

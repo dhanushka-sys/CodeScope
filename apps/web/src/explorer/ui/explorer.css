@@ -658,8 +658,8 @@
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  background: #111418;
-  color: #ffffff;
+  background: transparent;
+  color: inherit;
   display: grid;
   place-items: center;
 }
@@ -2940,23 +2940,96 @@
 /* ============================================================================
    Understand & Explore SaaS Workspace + Dark Theme Support
    ============================================================================ */
-.cs-theme-btn {
-  padding-inline: 0.55rem;
+.cs-theme-switch {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  width: 126px;
+  min-height: 36px;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--cs-border);
+  border-radius: 999px;
+  background: var(--cs-soft-surface);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.cs-theme-switch-thumb {
+  position: absolute;
+  z-index: 0;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  border: 1px solid color-mix(in srgb, var(--cs-border-strong) 55%, transparent);
+  border-radius: 999px;
+  background: var(--cs-surface);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  pointer-events: none;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 260ms ease, box-shadow 260ms ease;
+}
+
+.cs-theme-switch[data-theme="dark"] .cs-theme-switch-thumb {
+  transform: translateX(100%);
+}
+
+.cs-theme-option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  min-width: 0;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cs-ink-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: color 200ms ease, transform 200ms ease;
+}
+
+.cs-theme-option svg {
+  flex: none;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.cs-theme-option:hover svg {
+  transform: rotate(-12deg) scale(1.08);
+}
+
+.cs-theme-option[aria-pressed="true"] {
+  color: var(--cs-ink-strong);
+}
+
+.cs-theme-option:active {
+  transform: scale(0.96);
+}
+
+.cs-theme-switch .cs-theme-option:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--cs-accent);
+  outline-offset: 1px;
 }
 
 .cs-workbench-shell[data-theme="dark"] {
   color-scheme: dark;
-  --cs-bg: #0b1120;
+  --cs-bg: #0b0f17;
   --cs-surface: #111827;
-  --cs-soft-card: #151e30;
-  --cs-soft-surface: #1e293b;
-  --cs-border: #243045;
-  --cs-border-strong: #334155;
+  --cs-soft-card: #171f2e;
+  --cs-soft-surface: #1d2737;
+  --cs-border: #293548;
+  --cs-border-strong: #3b4b63;
   --cs-ink: #cbd5e1;
-  --cs-ink-strong: #f8fafc;
+  --cs-ink-strong: #d6deea;
   --cs-ink-muted: #94a3b8;
-  --cs-accent: #60a5fa;
-  --cs-accent-soft: #1e3a5f;
+  --cs-accent: #8ab4f8;
+  --cs-accent-soft: #1b2e49;
   background: var(--cs-bg);
   color: var(--cs-ink);
 }
@@ -4163,7 +4236,16 @@
   width: 30px;
   height: 30px;
   border-radius: var(--cs-radius-sm);
-  box-shadow: var(--cs-shadow-sm);
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.cs-brand-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .cs-view-nav {
@@ -4552,7 +4634,7 @@
 }
 
 .cs-home-topbar .cs-brand-mark {
-  background: var(--cs-home-ink);
+  background: transparent;
 }
 
 .cs-home-actions {
@@ -5178,25 +5260,27 @@
   --cs-accent: #25614c;
   --cs-accent-soft: #e0eee4;
 }
+.cs-start-shell[data-theme="dark"],
 .cs-workbench-shell[data-theme="dark"] {
-  --cs-bg: #101c18;
-  --cs-surface: #192b23;
-  --cs-soft-card: #21352c;
-  --cs-soft-surface: #263e32;
-  --cs-border: #3c5246;
-  --cs-border-strong: #66816e;
-  --cs-ink: #d8e7dd;
-  --cs-ink-strong: #f5f7e9;
-  --cs-ink-muted: #afc3b6;
-  --cs-accent: #a4dec0;
-  --cs-accent-soft: #294e3c;
+  color-scheme: dark;
+  --cs-bg: #0b0f17;
+  --cs-surface: #111827;
+  --cs-soft-card: #171f2e;
+  --cs-soft-surface: #1d2737;
+  --cs-border: #293548;
+  --cs-border-strong: #3b4b63;
+  --cs-ink: #cbd5e1;
+  --cs-ink-strong: #d6deea;
+  --cs-ink-muted: #94a3b8;
+  --cs-accent: #8ab4f8;
+  --cs-accent-soft: #1b2e49;
 }
 .cs-home, .cs-workbench-shell {background: var(--cs-bg); color: var(--cs-ink)}
 .cs-home-topbar, .cs-topbar {
   background: color-mix(in srgb, var(--cs-surface) 91%, transparent);
   border-color: var(--cs-border);
 }
-.cs-home-topbar .cs-brand-mark, .cs-brand-mark, .cs-btn-primary, .cs-home-submit-btn {background: #28553f; color: white}
+.cs-btn-primary, .cs-home-submit-btn {background: #28553f; color: white}
 .cs-home-submit-btn:hover:not(:disabled), .cs-btn-primary:hover {background: #173f2d}
 .cs-home-grid, .cs-workbench-shell[data-theme] .cs-u-identity {
   background: linear-gradient(90deg, rgba(16,39,30,.95), rgba(16,39,30,.83) 32%, rgba(16,39,30,.06) 78%),
@@ -5260,9 +5344,110 @@
 .atlas-areas-only .cs-u-area-diagram {display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,220px),1fr)); gap: .7rem}
 .cs-u-area-card {min-height: 108px}
 .cs-u-area-card.is-selected {border-color: var(--cs-accent); box-shadow: none}
+
+.cs-start-shell[data-theme="dark"] .cs-home-grid,
+.cs-workbench-shell[data-theme="dark"] .cs-u-identity {
+  background-image: linear-gradient(90deg, rgba(10, 14, 23, 0.98), rgba(15, 22, 35, 0.93) 42%, rgba(15, 22, 35, 0.72) 100%),
+                    url("/images/alpine-atlas.webp");
+}
+.cs-start-shell[data-theme="dark"] .cs-home-grid,
+.cs-start-shell[data-theme="dark"] .cs-home-title,
+.cs-start-shell[data-theme="dark"] .cs-u-headline-block h1,
+.cs-start-shell[data-theme="dark"] .cs-u-headline-block h1 span,
+.cs-workbench-shell[data-theme="dark"] .cs-u-identity .cs-u-headline-block h1,
+.cs-workbench-shell[data-theme="dark"] .cs-u-identity .cs-u-headline-block h1 span {
+  color: #c2ccda;
+}
+.cs-start-shell[data-theme="dark"] .cs-home-lead,
+.cs-start-shell[data-theme="dark"] .cs-home-lead .cs-link-btn,
+.cs-start-shell[data-theme="dark"] .cs-home-topbar .cs-brand-wordmark,
+.cs-workbench-shell[data-theme="dark"] .cs-brand-wordmark,
+.cs-workbench-shell[data-theme="dark"] .cs-u-identity .cs-u-headline-block p {
+  color: #aebbd0;
+}
+.cs-start-shell[data-theme="dark"] .cs-btn-primary,
+.cs-start-shell[data-theme="dark"] .cs-home-submit-btn,
+.cs-workbench-shell[data-theme="dark"] .cs-btn-primary {
+  background: #315f9c;
+  color: #d6deea;
+}
+.cs-start-shell[data-theme="dark"] .cs-home-submit-btn:hover:not(:disabled),
+.cs-start-shell[data-theme="dark"] .cs-btn-primary:hover,
+.cs-workbench-shell[data-theme="dark"] .cs-btn-primary:hover {
+  background: #3c73b8;
+}
+.cs-start-shell[data-theme="dark"] .cs-home-input-box {
+  background: #111827;
+  color: #cbd5e1;
+  border-color: #3b4b63;
+}
+.cs-start-shell[data-theme="dark"] .cs-home-topbar .cs-brand-wordmark,
+.cs-start-shell[data-theme="dark"] .cs-home-url-input {
+  color: #c2ccda;
+}
+.cs-start-shell[data-theme="dark"] .cs-home-form .cs-imports-switch {
+  background: #172235;
+  color: #dbeafe;
+  border-color: #3b4b63;
+}
+.cs-start-shell[data-theme="dark"] .atlas-sample-grid button:hover {
+  background: #1d2a3d;
+  border-color: #47658c;
+}
+.cs-start-shell[data-theme="dark"] .atlas-sample-grid svg:first-child {
+  color: #8ab4f8;
+}
+.cs-start-shell[data-theme="dark"] .atlas-coverage {
+  background: #1b2e49;
+  color: #dbeafe;
+}
+.cs-start-shell[data-theme="dark"] .atlas-status {
+  color: #a9c9f5;
+}
+.cs-start-shell[data-theme="dark"] .atlas-switch button[aria-pressed="true"] {
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+.cs-start-shell[data-theme="dark"] .cs-load-status,
+.cs-workbench-shell[data-theme="dark"] .cs-load-status {
+  background: #182232;
+  border-color: #35445a;
+  color: #c2ccda;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+.cs-start-shell[data-theme="dark"] .cs-load-copy span,
+.cs-workbench-shell[data-theme="dark"] .cs-load-copy span {
+  color: #91a1b7;
+}
+.cs-start-shell[data-theme="dark"] .cs-load-spinner,
+.cs-workbench-shell[data-theme="dark"] .cs-load-spinner {
+  border-color: #40516a;
+  border-top-color: #8ab4f8;
+}
+.cs-start-shell[data-theme="dark"] .cs-error,
+.cs-workbench-shell[data-theme="dark"] .cs-error {
+  background: #2b2029;
+  border-color: #5b3b4d;
+  color: #d6b3c1;
+}
+.cs-start-shell[data-theme="dark"] .cs-github-profile-pill,
+.cs-workbench-shell[data-theme="dark"] .cs-github-profile-pill {
+  background: #172235;
+  border-color: #3b4b63;
+  color: #b7c3d5;
+}
+.cs-start-shell[data-theme="dark"] .cs-github-profile-pill:hover,
+.cs-workbench-shell[data-theme="dark"] .cs-github-profile-pill:hover {
+  background: #202e43;
+  border-color: #536782;
+}
 @media(max-width: 720px) {
   .cs-home-grid {width: calc(100% - 1.2rem); min-height: 400px; padding: 1.4rem}
   .cs-home-grid, .cs-workbench-shell[data-theme] .cs-u-identity {background-image: linear-gradient(90deg,#152f26ee,#173327b0),url("/images/alpine-atlas.webp")}
+  .cs-start-shell[data-theme="dark"] .cs-home-grid,
+  .cs-workbench-shell[data-theme="dark"] .cs-u-identity {
+    background-image: linear-gradient(90deg, rgba(10, 14, 23, 0.98), rgba(15, 22, 35, 0.95) 45%, rgba(15, 22, 35, 0.78) 100%),
+                      url("/images/alpine-atlas.webp");
+  }
   .atlas-samples {width: calc(100% - 1.4rem)}
   .atlas-sample-grid {grid-template-columns: 1fr; gap: .55rem}
   .atlas-sample-grid button {padding: .85rem}
@@ -5277,9 +5462,9 @@
   --map-ambiguous: #b13956;
 }
 [data-theme="dark"] .cs-canvas-wrapper {
-  --map-confirmed: #83cba2;
-  --map-candidate: #edb66e;
-  --map-ambiguous: #f497ad;
+  --map-confirmed: #7fb0f4;
+  --map-candidate: #eab96f;
+  --map-ambiguous: #ef829a;
 }
 .cs-canvas-wrapper .react-flow {
   --xy-background-color: var(--cs-soft-surface);
@@ -5293,6 +5478,11 @@
   border-radius: 13px;
   box-shadow: 0 3px 8px #102c2014;
   cursor: grab;
+}
+.react-flow__node.dragging {
+  z-index: 1000 !important;
+  visibility: visible !important;
+  will-change: transform;
 }
 .react-flow__node.dragging .cs-flow-node, .cs-flow-node:active { cursor: grabbing }
 .cs-flow-node.is-selected, .cs-flow-node.is-trace-active {
@@ -5313,7 +5503,7 @@
 .cs-map-reset {position: absolute; top: .6rem; right: .6rem; z-index: 5}
 .cs-map-flow {display: none; fill: none; stroke: var(--map-confirmed); stroke-width: 3.8; stroke-dasharray: 4 28; stroke-linecap: round; pointer-events: none}
 @media (prefers-reduced-motion: no-preference) {
-  .cs-canvas-wrapper.is-moving .cs-map-flow, .cs-map-flow.is-active {
+  .cs-map-flow.is-active {
     display: block;
     animation: cs-edge-flow 1s linear infinite;
   }
@@ -5327,3 +5517,88 @@
 [data-theme="dark"] .cs-mobile-tabs,
 [data-theme="dark"] .cs-panel-heading {background: var(--cs-soft-surface)}
 [data-theme="dark"] .cs-tab-btn.is-active {background: var(--cs-surface)}
+
+.cs-j-search {
+  flex: 1 1 14rem;
+  max-width: 28rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--cs-border-strong);
+  border-radius: 0.5rem;
+  background: var(--cs-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.cs-j-proof {
+  margin-top: 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.cs-j-entry-path {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-j-proof summary,
+.cs-j-diagnostics summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.cs-j-diagnostics {
+  margin-top: 1rem;
+}
+
+.cs-j-diagnostics dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.65rem 1rem;
+}
+
+.cs-j-diagnostics dd {
+  margin: 0.2rem 0 0;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cs-start-shell,
+  .cs-start-shell .cs-home,
+  .cs-start-shell .cs-home-topbar,
+  .cs-start-shell .atlas-sample-grid button,
+  .cs-workbench-shell,
+  .cs-workbench-shell :is(
+    .cs-topbar,
+    .cs-view-nav,
+    .cs-view-nav button,
+    .cs-repo-pill,
+    .cs-investigate-subbar,
+    .cs-u-section,
+    .cs-j-sidebar,
+    .cs-j-detail,
+    .cs-simple-card,
+    .cs-simple-flows,
+    .cs-metric-tile,
+    .cs-u-area-card,
+    .cs-u-layer-card,
+    .cs-u-feature-card,
+    .cs-u-entry-row,
+    .cs-u-meta-panel,
+    .cs-u-side-block,
+    .cs-u-summary-box,
+    .cs-u-area-detail,
+    .cs-j-step-card,
+    .cs-j-item-btn
+  ) {
+    transition: background-color 260ms ease, color 260ms ease, border-color 260ms ease, box-shadow 260ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-theme-switch-thumb,
+  .cs-theme-option,
+  .cs-theme-option svg {
+    transition: none;
+  }
+}

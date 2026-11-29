@@ -26,9 +26,9 @@ export const ARCHITECTURE_GROUP_DEFINITIONS: readonly ArchitectureGroupDefinitio
   },
   {
     id: "services",
-    label: "Backend logic",
-    description: "Middleware, request handlers, and services",
-    kinds: ["middleware", "handler", "service"],
+    label: "Backend & event logic",
+    description: "Middleware, request handlers, lifecycle event hooks, and services",
+    kinds: ["middleware", "handler", "service", "event-hook"],
   },
   {
     id: "data",

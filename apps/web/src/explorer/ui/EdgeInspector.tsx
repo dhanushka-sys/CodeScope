@@ -22,12 +22,14 @@ function sameSourceRef(a: SourceReference, b: SourceReference): boolean {
   );
 }
 
-function formatCandidateReason(reason: "multiple-route-matches" | "incomplete-dispatch"): string {
+function formatCandidateReason(reason: "multiple-route-matches" | "incomplete-dispatch" | "conditional-origin"): string {
   switch (reason) {
     case "multiple-route-matches":
       return "multiple-route-matches (Multiple Express route registrations match this fetch)";
     case "incomplete-dispatch":
       return "incomplete-dispatch (Matched route has an incomplete Express middleware dispatch chain)";
+    case "conditional-origin":
+      return "The request origin depends on a proxy, fallback setting, or implicit host.";
   }
 }
 

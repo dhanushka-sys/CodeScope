@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import {
   Background,
   Controls,
@@ -34,7 +34,7 @@ interface ArchitectureGraphCanvasProps {
   readonly filtered: FilteredGraphView;
   readonly selectedNodeId: string | null;
   readonly selectedEdgeId: string | null;
-  readonly activeTrace: ConfirmedRequestTrace | null;
+  readonly activeTrace: Pick<ConfirmedRequestTrace, "visitedNodeIds" | "visitedEdgeIds"> | null;
   readonly onSelectNode: (nodeId: string) => void;
   readonly onSelectEdge: (edgeId: string) => void;
   readonly onSelectUnresolved: (nodeId: string) => void;
@@ -60,7 +60,6 @@ export function ArchitectureGraphCanvas({
     void instance.current?.fitView({ padding: 0.22, maxZoom: 1.12, duration });
   }, []);
   const { positions, arranging, moveCards, resetPositions } = useCardPositions(projectedNodes, savedPositions, fitLayout);
-  const [dragging, setDragging] = useState(false);
   const baseNodes = useMemo<ArchitectureFlowNode[]>(() => {
     return filtered.visibleNodes.map((projected) => {
       const traceState = activeTrace
@@ -126,7 +125,7 @@ export function ArchitectureGraphCanvas({
   }, [filtered.visibleEdges, selectedEdgeId, activeTrace, onSelectEdge]);
 
   return (
-    <div className={`cs-canvas-wrapper${dragging || arranging ? " is-moving" : ""}`} data-testid="architecture-graph-canvas">
+    <div className="cs-canvas-wrapper" data-testid="architecture-graph-canvas">
       <ReactFlow
         fitView
         fitViewOptions={{ padding: 0.22, maxZoom: 1.12 }}
@@ -137,8 +136,6 @@ export function ArchitectureGraphCanvas({
         nodesDraggable={!arranging}
         onInit={(flow) => { instance.current = flow; }}
         onNodesChange={moveCards}
-        onNodeDragStart={() => setDragging(true)}
-        onNodeDragStop={() => setDragging(false)}
         nodesConnectable={false}
         edgesReconnectable={false}
         onlyRenderVisibleElements={filtered.visibleNodes.length > 100}

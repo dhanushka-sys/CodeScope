@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 import "@xyflow/react/dist/style.css";
@@ -20,14 +21,14 @@ import {
   type NodeLayerKind,
 } from "../model/graph-projection";
 import { buildProjectUnderstanding } from "../model/project-understanding";
-import { buildUserJourneys } from "../model/user-journeys";
+import { buildUserJourneys, type UserJourney } from "../model/user-journeys";
 import { traceRequestFromEntry } from "../model/request-trace";
 
 import { ArchitectureOverview } from "./ArchitectureOverview";
 import { CoverageDashboard } from "./CoverageDashboard";
 import { DatabaseExplorer } from "./DatabaseExplorer";
 import { EdgeInspector } from "./EdgeInspector";
-import { ExploreJourneysWorkspace } from "./ExploreJourneysWorkspace";
+import { ExploreJourneysWorkspace, type JourneySelection } from "./ExploreJourneysWorkspace";
 import { ExplorerIcon } from "./ExplorerIcon";
 import { GitHubConnectDialog } from "./GitHubConnectDialog";
 import { GitHubAccountControl } from "./GitHubAccountControl";
@@ -38,7 +39,9 @@ import { RepositoryDialog } from "./RepositoryDialog";
 import { SimpleOverview, SnapshotMetrics } from "./RepositoryOverview";
 import { RepositoryStart, type SampleView } from "./RepositoryStart";
 import { RequestTracePanel } from "./RequestTracePanel";
+import { ThemeSwitcher, type ThemeMode } from "./ThemeSwitcher";
 import { UnderstandWorkspace } from "./UnderstandWorkspace";
+import logo from "../../../../../resources/logo.png";
 
 const ArchitectureGraphCanvas = dynamic(
   () => import("./ArchitectureGraphCanvas").then((module) => module.ArchitectureGraphCanvas),
@@ -63,9 +66,20 @@ type TopExperience = (typeof EXPERIENCES)[number]["id"];
 type WorkspaceView = TopExperience | (typeof INVESTIGATE_VIEWS)[number]["id"];
 type InvestigateView = (typeof INVESTIGATE_VIEWS)[number]["id"];
 type DetailMode = "simple" | "detailed";
-type ThemeMode = "light" | "dark";
 
 type MobileSplitPane = "graph" | "panel";
+
+const THEME_PREFERENCE_KEY = "codescope.theme";
+
+function initialThemePreference(): ThemeMode {
+  try {
+    const stored = window.localStorage.getItem(THEME_PREFERENCE_KEY);
+    if (stored === "light" || stored === "dark") return stored;
+  } catch (error) {
+    console.warn("CodeScope could not read the saved color theme; using the system preference.", error);
+  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
 
 interface LoadErrorState {
   readonly target: string;
@@ -130,7 +144,10 @@ export function ExplorerShell() {
   const [primaryView, setPrimaryView] = useState<WorkspaceView>("understand");
   const [detailMode, setDetailMode] = useState<DetailMode>("simple");
   const [themeMode, setThemeMode] = useState<ThemeMode>("light");
-  const [focusedAreaId, setFocusedAreaId] = useState<string | null>(null);
+  const [journeySelection, setJourneySelection] = useState<JourneySelection>({ areaId: "all", query: "", journeyId: null });
+  const [highlightedJourney, setHighlightedJourney] = useState<{
+    visitedNodeIds: ReadonlySet<string>; visitedEdgeIds: ReadonlySet<string>;
+  } | null>(null);
   const [mobilePane, setMobilePane] = useState<MobileSplitPane>("graph");
   const [searchQuery, setSearchQuery] = useState("");
   const [enabledLayers, setEnabledLayers] = useState<ReadonlySet<NodeLayerKind>>(
@@ -147,6 +164,10 @@ export function ExplorerShell() {
   const [layoutPref, setLayoutPref] = useState<"compact" | "horizontal">("compact");
   const searchInput = useRef<HTMLInputElement>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    setThemeMode(initialThemePreference());
+  }, []);
 
   useEffect(() => {
     const narrow = window.matchMedia("(max-width: 740px)");
@@ -166,7 +187,8 @@ export function ExplorerShell() {
     setEnabledEdgeStatuses(new Set(ALL_EDGE_STATUSES));
     setSelectedNodeId(loaded.result.nodes.find((node) => node.kind === "route")?.id ?? loaded.result.nodes[0]?.id ?? null);
     setSelectedEdgeId(null);
-    setFocusedAreaId(null);
+    setJourneySelection({ areaId: "all", query: "", journeyId: null });
+    setHighlightedJourney(null);
     setMobilePane(view === "trace" ? "panel" : "graph");
     const entry =
       loaded.result.nodes.find((node) => node.kind === "api-call") ??
@@ -505,6 +527,14 @@ export function ExplorerShell() {
     setMobilePane("panel");
   }, []);
 
+  const inspectJourney = useCallback((journey: UserJourney) => {
+    setHighlightedJourney({
+      visitedNodeIds: new Set(journey.steps.flatMap(({ nodeId }) => nodeId ? [nodeId] : [])),
+      visitedEdgeIds: new Set(journey.steps.flatMap(({ edgeId }) => edgeId ? [edgeId] : [])),
+    });
+    selectNode(journey.entryNodeId);
+  }, [selectNode]);
+
   const selectEdge = useCallback((edgeId: string) => {
     setPrimaryView("architecture");
     setSelectedEdgeId(edgeId);
@@ -513,11 +543,13 @@ export function ExplorerShell() {
   }, []);
 
   const clearSelection = useCallback(() => {
+    setHighlightedJourney(null);
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
   }, []);
 
   const startTrace = useCallback((entryNodeId: string) => {
+    setHighlightedJourney(null);
     setTraceEntryId(entryNodeId);
     setSelectedNodeId(entryNodeId);
     setSelectedEdgeId(null);
@@ -597,6 +629,14 @@ export function ExplorerShell() {
   );
 
   const githubAccountControl = <GitHubAccountControl session={session} onBrowse={openGitHubDialog} />;
+  const changeTheme = useCallback((mode: ThemeMode) => {
+    setThemeMode(mode);
+    try {
+      window.localStorage.setItem(THEME_PREFERENCE_KEY, mode);
+    } catch (error) {
+      console.warn("CodeScope could not save the color theme preference.", error);
+    }
+  }, []);
   const githubPicker = githubDialogOpen && session.status === "connected" ? (
     <GitHubConnectDialog
       profile={session.profile}
@@ -614,13 +654,15 @@ export function ExplorerShell() {
 
   if (!dataset) {
     return (
-      <div className="cs-start-shell">
+      <div className="cs-start-shell" data-theme={themeMode}>
         <RepositoryStart
           onBrowsePrivate={session.status === "connected" ? openGitHubDialog : undefined}
           repoUrl={repoUrlInput}
           includeImports={includeImports}
           isLoading={loadingLabel !== null}
           githubAccountControl={githubAccountControl}
+          themeMode={themeMode}
+          onThemeChange={changeTheme}
           onUrlChange={setRepoUrlInput}
           onToggleImports={() => setIncludeImports((previous) => !previous)}
           onSubmit={handleAnalyzeSubmit}
@@ -643,7 +685,7 @@ export function ExplorerShell() {
         <div className="cs-topbar-left">
           <a href="/" className="cs-brand" aria-label="CodeScope home">
             <span className="cs-brand-mark">
-              <ExplorerIcon name="layers" size={16} />
+              <Image src={logo} alt="" width={30} height={30} className="cs-brand-image" priority />
             </span>
             <span className="cs-brand-wordmark">CodeScope</span>
           </a>
@@ -685,16 +727,7 @@ export function ExplorerShell() {
             ) : null}
           </div>
 
-          <button
-            type="button"
-            className="cs-btn cs-btn-secondary cs-small cs-theme-btn"
-            onClick={() => setThemeMode((prev) => (prev === "light" ? "dark" : "light"))}
-            aria-label={`Switch to ${themeMode === "light" ? "dark" : "light"} theme`}
-            title={`Switch to ${themeMode === "light" ? "dark" : "light"} theme`}
-            data-testid="theme-toggle-btn"
-          >
-            <ExplorerIcon name={themeMode === "light" ? "moon" : "sun"} size={14} />
-          </button>
+          <ThemeSwitcher mode={themeMode} onChange={changeTheme} />
 
           <button
             className="cs-btn cs-btn-primary cs-small"
@@ -763,7 +796,7 @@ export function ExplorerShell() {
             dataset={dataset}
             model={understandingModel}
             onExploreArea={(areaId) => {
-              setFocusedAreaId(areaId ?? null);
+              setJourneySelection({ areaId: areaId ?? "all", query: "", journeyId: null });
               setPrimaryView("explore");
             }}
             onInspectNode={selectNode}
@@ -778,11 +811,14 @@ export function ExplorerShell() {
           />
         ) : primaryView === "explore" && understandingModel && journeyCatalog ? (
           <ExploreJourneysWorkspace
-            key={`${dataset.repository.id}:${dataset.repository.commitSha}:${focusedAreaId ?? "all"}`}
+            dataset={dataset}
             understanding={understandingModel}
             catalog={journeyCatalog}
-            initialAreaId={focusedAreaId}
+            selection={journeySelection}
+            onSelection={setJourneySelection}
             onInspectNode={selectNode}
+            onInspectJourney={inspectJourney}
+            onInspectEdge={selectEdge}
             onStartTrace={startTrace}
           />
         ) : primaryView === "overview" ? (
@@ -990,7 +1026,7 @@ export function ExplorerShell() {
                   filtered={filteredGraph}
                   selectedNodeId={selectedNodeId}
                   selectedEdgeId={selectedEdgeId}
-                  activeTrace={activeTrace}
+                  activeTrace={highlightedJourney ?? activeTrace}
                   onSelectNode={selectNode}
                   onSelectEdge={selectEdge}
                   onSelectUnresolved={selectNode}

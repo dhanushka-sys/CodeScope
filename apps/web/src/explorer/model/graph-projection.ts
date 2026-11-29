@@ -23,6 +23,7 @@ export const ARCHITECTURE_LAYERS: readonly ArchitectureLayerMeta[] = [
   { kind: "middleware", label: "Middleware", pluralLabel: "Middleware", shapeLabel: "Diamond Step", baseColumn: 3 },
   { kind: "handler", label: "Handler", pluralLabel: "Handlers", shapeLabel: "Octagon Step", baseColumn: 4 },
   { kind: "service", label: "Service", pluralLabel: "Services", shapeLabel: "Module Box", baseColumn: 5 },
+  { kind: "event-hook", label: "Event Hook", pluralLabel: "Event Hooks", shapeLabel: "Event Ring", baseColumn: 0 },
   { kind: "prisma-model", label: "Prisma Model", pluralLabel: "Prisma Models", shapeLabel: "Cylinder Table", baseColumn: 6 },
   { kind: "file", label: "File", pluralLabel: "Source Files", shapeLabel: "Document", baseColumn: 0 },
 ];
@@ -90,7 +91,8 @@ export function classifyEdgeVisualStatus(edge: GraphEdge): VisualEdgeStatus {
   if (edge.resolution === "resolved") {
     return "confirmed";
   }
-  return edge.candidateReason === undefined ? "candidate" : "ambiguous";
+  return edge.candidateReason === "multiple-route-matches" || edge.candidateReason === "incomplete-dispatch"
+    ? "ambiguous" : "candidate";
 }
 
 export function edgeVisualStatusLabel(status: VisualEdgeStatus): "Confirmed" | "Candidate" | "Ambiguous" {
@@ -110,6 +112,8 @@ export function nodeSubtitle(node: GraphNode): string {
       return `${node.mountContext} · ${node.source.path}:${node.source.range.start.line}`;
     case "api-call":
       return `${node.enclosingSymbol} · ${node.source.path}:${node.source.range.start.line}`;
+    case "event-hook":
+      return `${node.eventName} · ${node.source.path}:${node.source.range.start.line}`;
     case "prisma-model":
       return node.mappedTable
         ? `@@map("${node.mappedTable}") · ${node.source.path}:${node.source.range.start.line}`
@@ -137,6 +141,9 @@ function buildNodeSearchText(node: GraphNode, unresolved: readonly UnresolvedCon
     case "handler":
     case "middleware":
       parts.push(node.symbol);
+      break;
+    case "event-hook":
+      parts.push(node.eventName, node.registrationKey);
       break;
     case "route":
       parts.push(node.method, node.routePath, node.mountContext, node.registrationKey);

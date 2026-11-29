@@ -12,6 +12,10 @@ test.describe("CodeScope repository explorer", () => {
     await page.goto("/");
     await expect(page.getByTestId("repository-start")).toBeVisible();
     await expect(page.getByTestId("github-url-input")).toBeVisible();
+    const brandImage = page.locator(".cs-brand-image");
+    await expect(brandImage).toBeVisible();
+    await expect.poll(() => brandImage.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(page.locator(".cs-brand-mark")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(page.locator('input[type="file"]')).toHaveCount(0);
 
     // Reject local JSON filename or non-GitHub URL immediately
@@ -43,6 +47,26 @@ test.describe("CodeScope repository explorer", () => {
     await expect(page.getByTestId("error-message")).toContainText(/pinned commit/i);
 
     expect(errors).toEqual([]);
+  });
+
+  test("displays the Git-tree metadata-limit diagnostic instead of an invalid-response error", async ({ page }) => {
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 413,
+        json: {
+          code: "METADATA_LIMIT",
+          error: "This repository exceeds CodeScope's supported Git-tree metadata limit (8 MiB).",
+        },
+      });
+    });
+
+    await page.goto("/");
+    await page.getByTestId("github-url-input").fill("https://github.com/codescope-fixtures/next-monorepo");
+    await page.getByTestId("analyze-repo-button").click();
+
+    await expect(page.getByTestId("explorer-error-state")).toBeVisible();
+    await expect(page.getByTestId("explorer-error-state")).toContainText("METADATA_LIMIT");
+    await expect(page.getByTestId("error-message")).toContainText(/Git-tree metadata limit \(8 MiB\)/i);
   });
 
   test("server /api/analyze rejects non-GitHub URLs with HTTP 400", async ({ request }) => {
@@ -219,6 +243,71 @@ test.describe("CodeScope repository explorer", () => {
     await expect(coverage.getByTestId("archive-skipped-files")).toHaveText("0");
 
     expect(errors).toEqual([]);
+  });
+
+  test("shows statically traced OpenClaw lifecycle events as event flows", async ({ page }) => {
+    const sample = JSON.parse(readFileSync(SAMPLE_JSON_PATH, "utf8"));
+    const analysis = sample.analysis;
+    const entry = analysis.nodes[0].source;
+    const eventNode = {
+      id: "node:openclaw-event",
+      kind: "event-hook",
+      label: "OpenClaw llm_input",
+      source: entry,
+      eventName: "llm_input",
+      registrationKey: "index.ts:1",
+    };
+    const callbackNode = {
+      id: "node:openclaw-callback",
+      kind: "handler",
+      label: "onLlmInput",
+      source: entry,
+      symbol: "onLlmInput",
+    };
+    const eventEdge = {
+      id: "edge:openclaw-event",
+      sourceId: eventNode.id,
+      targetId: callbackNode.id,
+      commitSha: analysis.repository.commitSha,
+      relationship: "handles",
+      evidence: [entry],
+      explanation: 'OpenClaw registers this callback for the "llm_input" lifecycle event.',
+      resolution: "resolved",
+      confidence: "high",
+    };
+    const issueCounts = Object.fromEntries(Object.entries(analysis.coverage.issueCounts).map(([layer, counts]) => [
+      layer,
+      Object.fromEntries(Object.keys(counts as Record<string, number>).map((status) => [status, 0])),
+    ]));
+    const payload = {
+      ...sample,
+      analysis: {
+        ...analysis,
+        nodes: [eventNode, callbackNode],
+        edges: [eventEdge],
+        unresolved: [],
+        expressRoutes: [],
+        coverage: {
+          ...analysis.coverage,
+          resolvedEdges: 1,
+          candidateEdges: 0,
+          unresolvedConnections: 0,
+          databaseOperations: 0,
+          entryPoints: { frontend: [], backend: [entry] },
+          issueCounts,
+          issues: [],
+        },
+      },
+    };
+    await page.route("**/api/analyze", (route) => route.fulfill({ json: payload }));
+    await page.goto("/explore");
+    await page.getByTestId("github-url-input").fill("https://github.com/comet-ml/opik-openclaw");
+    await page.getByTestId("analyze-repo-button").click();
+    await page.getByTestId("nav-tab-explore").click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Event flows");
+    await expect(page.getByTestId("journey-list")).toContainText("llm_input Event Flow");
+    await expect(page.getByTestId("active-journey-detail")).toContainText("onLlmInput");
+    await expect(page.getByTestId("journey-limitation-notice")).toContainText("Runtime event delivery");
   });
 
   test("traces a backend-only route, reports coverage, and restores it after a failed GitHub request", async ({ page }) => {
@@ -544,11 +633,21 @@ test.describe("CodeScope repository explorer", () => {
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 32, box.y + box.height / 2 + 44, { steps: 8 });
     await expect.poll(position).not.toBe(start);
-    const pulse = page.locator(".cs-canvas-wrapper.is-moving .cs-map-flow").first();
-    await expect(pulse).toHaveCSS("animation-name", "cs-edge-flow");
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(pulse).toHaveCSS("display", "none");
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const visibleDragFrames = await wrapper.evaluate(async (element) => {
+      const frames: Array<{ connected: boolean; visibility: string; opacity: string }> = [];
+      for (let index = 0; index < 8; index += 1) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const style = getComputedStyle(element);
+        frames.push({
+          connected: element.isConnected,
+          visibility: style.visibility,
+          opacity: style.opacity,
+        });
+      }
+      return frames;
+    });
+    expect(visibleDragFrames.every((frame) => frame.connected && frame.visibility === "visible" && frame.opacity === "1")).toBe(true);
+    await expect(card).toBeVisible();
     await expect.poll(async () => (await sourcePort()).y).toBeGreaterThan(before.y + 10);
     await page.mouse.up();
     const moved = await position();
@@ -692,14 +791,16 @@ test.describe("CodeScope repository explorer", () => {
     const connection = await popup;
     await expect(connection).toHaveURL(/\/connect\/github$/);
     await expect(connection.getByRole("heading", { name: "GitHub connection" })).toBeVisible();
+    await expect(connection.getByRole("button", { name: "Use local GitHub account" })).toHaveCount(0);
 
     // Simulate GitHub's return without installing an app on a real account.
     await context.route("**/api/github/connect", async (route) => {
       sessionConnected = true;
       await route.fulfill({ status: 303, headers: { location: "/connect/github?github=connected" } });
     });
+    const closed = connection.waitForEvent("close");
     await connection.getByTestId("connect-github-installation").click();
-    await expect(connection.getByRole("heading", { name: "GitHub connected" })).toBeVisible();
+    await closed;
     await expect(page.getByTestId("browse-github-repositories")).toHaveText("Acme");
     await expect(page.getByTestId("github-url-input")).toHaveValue("https://github.com/Acme/draft");
     await page.getByTestId("browse-github-repositories").click();
@@ -715,8 +816,6 @@ test.describe("CodeScope repository explorer", () => {
     await page.getByTestId("browse-github-repositories").click();
     await page.getByTestId("disconnect-github").click();
     await expect(page.getByRole("link", { name: /Connect GitHub/ })).toBeVisible();
-    await expect(connection.getByTestId("connect-github-installation")).toBeVisible();
-    await expect(connection.getByTestId("github-connect-error")).toHaveCount(0);
   });
 
   test("waits for the existing session before showing a GitHub action", async ({ page }) => {
@@ -815,11 +914,62 @@ test.describe("CodeScope repository explorer", () => {
     await expect(page.getByTestId("journey-timeline")).toContainText("ProductsPage");
     await expect(page.getByTestId("journey-timeline")).toContainText("GET /api/products");
     await expect(page.getByTestId("journey-timeline")).toContainText("Product");
+    const journey = page.getByTestId("active-journey-detail");
+    const search = page.getByRole("searchbox", { name: "Search request flows" });
+    await search.fill("missing request flow");
+    await expect(page.getByText("No request flows match these filters")).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await search.fill("products");
+    await expect(journey.getByRole("heading", { name: "ProductsPage Flow" })).toBeVisible();
+    const proof = journey.locator("details").first();
+    await proof.getByText("Source evidence").click();
+    await expect(proof.getByRole("link").first()).toHaveAttribute("href", /\/blob\/[a-f0-9]{40}\/.+#L\d+/u);
+    await journey.getByRole("button", { name: "Inspect in Graph" }).click();
+    await expect(page.getByTestId("architecture-graph-canvas").locator(".is-trace-active").first()).toBeVisible();
+    await page.getByTestId("nav-tab-explore").click();
+    await expect(search).toHaveValue("products");
 
-    // 6. Theme toggle switches dark/light cleanly
-    await page.getByTestId("theme-toggle-btn").click();
-    await expect(page.locator('[data-theme="dark"]')).toHaveCount(1);
+    // 6. Theme switch updates the workspace palette in both directions
+    await page.getByTestId("theme-dark-btn").click();
+    await expect(page.locator('.cs-workbench-shell[data-theme="dark"]')).toHaveCount(1);
+    await expect(page.getByTestId("theme-dark-btn")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("theme-light-btn").click();
+    await expect(page.locator('.cs-workbench-shell[data-theme="light"]')).toHaveCount(1);
+    await expect(page.getByTestId("theme-light-btn")).toHaveAttribute("aria-pressed", "true");
 
     expect(errors).toEqual([]);
+  });
+
+  test("theme switch works on the start screen and remembers the selection", async ({ page }) => {
+    const sample = JSON.parse(readFileSync(SAMPLE_JSON_PATH, "utf8"));
+    await page.route("**/api/github/session", async (route) => {
+      await route.fulfill({ json: { connected: true, profile: { login: "codescope-test" } } });
+    });
+    await page.goto("/");
+    await page.getByTestId("theme-dark-btn").click();
+    await expect(page.locator(".cs-start-shell")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator(".cs-home")).toHaveCSS("background-color", "rgb(11, 15, 23)");
+    await expect(page.locator(".cs-home-title")).toHaveCSS("color", "rgb(194, 204, 218)");
+    await expect(page.locator(".cs-brand-mark")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(page.getByTestId("browse-github-repositories")).toHaveCSS("background-color", "rgb(23, 34, 53)");
+    await page.reload();
+    await expect(page.locator(".cs-start-shell")).toHaveAttribute("data-theme", "dark");
+    await expect(page.getByTestId("theme-dark-btn")).toHaveAttribute("aria-pressed", "true");
+
+    await page.route("**/api/analyze", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      await route.fulfill({ json: sample });
+    });
+    await page.getByTestId("github-url-input").fill("https://github.com/codescope-fixtures/products");
+    await page.getByTestId("analyze-repo-button").click();
+    await expect(page.getByTestId("explorer-loading-state")).toHaveCSS("background-color", "rgb(24, 34, 50)");
+    await expect(page.getByTestId("understand-workspace")).toBeVisible();
+    await page.goto("/");
+
+    await page.getByTestId("theme-light-btn").click();
+    await expect(page.locator(".cs-start-shell")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator(".cs-home")).toHaveCSS("background-color", "rgb(242, 241, 233)");
+    await page.reload();
+    await expect(page.locator(".cs-start-shell")).toHaveAttribute("data-theme", "light");
   });
 });

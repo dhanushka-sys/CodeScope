@@ -1,5 +1,8 @@
 import { type FormEvent, type ReactNode } from "react";
+import Image from "next/image";
 import { ExplorerIcon } from "./ExplorerIcon";
+import { ThemeSwitcher, type ThemeMode } from "./ThemeSwitcher";
+import logo from "../../../../../resources/logo.png";
 
 const SAMPLE_VIEWS = [
   { id: "architecture", title: "Architecture", detail: "See how pages, routes, and models connect" },
@@ -14,6 +17,8 @@ interface RepositoryStartProps {
   readonly includeImports: boolean;
   readonly isLoading: boolean;
   readonly githubAccountControl: ReactNode;
+  readonly themeMode: ThemeMode;
+  readonly onThemeChange: (mode: ThemeMode) => void;
   readonly onBrowsePrivate?: () => void;
   readonly onUrlChange: (value: string) => void;
   readonly onToggleImports: () => void;
@@ -28,6 +33,8 @@ export function RepositoryStart({
   includeImports,
   isLoading,
   githubAccountControl,
+  themeMode,
+  onThemeChange,
   onBrowsePrivate,
   onUrlChange,
   onToggleImports,
@@ -41,13 +48,14 @@ export function RepositoryStart({
       <header className="cs-home-topbar">
         <a href="/" className="cs-brand" aria-label="CodeScope home">
           <span className="cs-brand-mark">
-            <ExplorerIcon name="layers" size={16} />
+            <Image src={logo} alt="" width={30} height={30} className="cs-brand-image" priority />
           </span>
           <span className="cs-brand-wordmark">CodeScope</span>
         </a>
 
         <div className="cs-home-actions">
           {githubAccountControl}
+          <ThemeSwitcher mode={themeMode} onChange={onThemeChange} />
           <button
             type="button"
             className="cs-btn cs-btn-primary cs-small"

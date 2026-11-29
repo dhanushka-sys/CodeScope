@@ -44,6 +44,13 @@ export function LayerShapeIcon({ kind }: { readonly kind: GraphNode["kind"] }) {
           <path d="M6.5 7.5h7M6.5 10.5h7M6.5 13.5h4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       );
+    case "event-hook":
+      return (
+        <svg className="cs-layer-icon" viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="2" fill="currentColor" />
+          <path d="M5.5 5.5a6.4 6.4 0 0 0 0 9M14.5 5.5a6.4 6.4 0 0 1 0 9M3 3a10 10 0 0 0 0 14M17 3a10 10 0 0 1 0 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
     case "prisma-model":
       return (
         <svg className="cs-layer-icon" viewBox="0 0 20 20" aria-hidden="true">

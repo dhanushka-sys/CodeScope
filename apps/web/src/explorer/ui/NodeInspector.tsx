@@ -23,6 +23,11 @@ function describeNodeDetails(node: GraphNode): { readonly label: string; readonl
     case "handler":
     case "middleware":
       return [{ label: "Symbol", value: node.symbol }];
+    case "event-hook":
+      return [
+        { label: "Event", value: node.eventName },
+        { label: "Registration", value: node.registrationKey },
+      ];
     case "route":
       return [
         { label: "HTTP Method", value: node.method },

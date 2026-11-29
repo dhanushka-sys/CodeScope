@@ -1,6 +1,6 @@
 # CodeScope
 
-CodeScope follows requests through a pinned source repository. The local analyzer discovers Next.js fetch calls, Express routes and handlers, service calls, and Prisma model operations. The browser explorer shows the evidence for each relationship and where a trace becomes uncertain.
+CodeScope follows requests through a pinned source repository. The local analyzer discovers Next.js and React entry points, component renders, fetch and Axios requests, Express routes and handlers, and Prisma model operations. Explore **Request flows** to search and filter complete or partial flows, open commit-pinned source evidence, or highlight a flow in the architecture graph.
 
 ## Run locally
 
