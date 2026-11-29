@@ -113,7 +113,7 @@ export async function readRepositoryArchive(
       if ((type !== "file" && type !== "directory") || linkname) {
         throw new ArchiveValidationError(
           "UNSAFE_ENTRY",
-          "Archive contains a link or unsupported entry type.",
+          "Archive contains an unsupported entry type such as a symbolic link, hard link, or special file. Only regular files and directories are accepted.",
         );
       }
 
@@ -134,7 +134,7 @@ export async function readRepositoryArchive(
       const path = segments.slice(1).join("/");
       const sourceFile = isSourceFile(path);
       if (sourceFile && size > limits.maxFileBytes && !skipOversizedFiles) {
-        throw new ArchiveValidationError("LIMIT_EXCEEDED", "Archive entry exceeds the per-file byte limit.");
+        throw new ArchiveValidationError("LIMIT_EXCEEDED", `Archive entry exceeds the per-file byte limit of ${limits.maxFileBytes} bytes.`);
       }
       const retain = sourceFile && size <= limits.maxFileBytes;
 
@@ -160,7 +160,7 @@ export async function readRepositoryArchive(
       }
 
       if (files.length === limits.maxFiles) {
-        throw new ArchiveValidationError("LIMIT_EXCEEDED", "Archive exceeds the retained file limit.");
+        throw new ArchiveValidationError("LIMIT_EXCEEDED", `Archive exceeds the retained file limit of ${limits.maxFiles} source files.`);
       }
       files.push({ path, text, byteLength });
     }

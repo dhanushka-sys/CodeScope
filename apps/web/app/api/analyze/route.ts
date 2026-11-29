@@ -37,6 +37,9 @@ function statusForGitHubError(error: GitHubImportError): number {
       return 429;
     case "timeout":
       return 504;
+    case "metadata_limit":
+    case "resource_limit":
+      return 413;
     case "unauthorized":
       return 401;
     case "forbidden":
@@ -143,13 +146,16 @@ export async function POST(request: Request) {
       );
     }
     if (error instanceof ArchiveValidationError) {
+      const detail = error.code === "LIMIT_EXCEEDED"
+        ? " Analysis did not start. Use a repository with fewer retained source files or a smaller archive."
+        : " Analysis did not start because the archive could not be validated safely.";
       return NextResponse.json(
-        { code: error.code, error: error.message },
+        { code: error.code, error: error.message + detail },
         { status: statusForArchiveError(error), headers: { "cache-control": "no-store" } },
       );
     }
     return NextResponse.json(
-      { code: "ANALYSIS_FAILED", error: "The repository could not be analyzed. Check access and try again." },
+      { code: "ANALYSIS_FAILED", error: "CodeScope could not produce a report. Try the import again." },
       { status: 500, headers: { "cache-control": "no-store" } },
     );
   }

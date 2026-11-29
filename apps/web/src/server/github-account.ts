@@ -1,13 +1,10 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { isGitHubAccessToken } from "@codescope/analysis-engine";
 import { NextResponse } from "next/server";
 import { type GitHubInstallationProfile } from "./github-app";
 
 export const GITHUB_ACCOUNT_COOKIE = "codescope_github_account";
 const sessionSeconds = 12 * 60 * 60;
-const execute = promisify(execFile);
 
 export function githubOAuthConfig() {
   const { GITHUB_OAUTH_CLIENT_ID: clientId, GITHUB_OAUTH_CLIENT_SECRET: clientSecret,
@@ -17,11 +14,6 @@ export function githubOAuthConfig() {
   if (!url || url.pathname !== "/api/github/account/callback" || url.search || url.hash || url.username || url.password ||
     (url.protocol !== "https:" && !(url.protocol === "http:" && url.hostname === "127.0.0.1"))) return null;
   return { clientId, clientSecret, callbackUrl };
-}
-
-export function githubLocalCliOrigin() {
-  const origin = process.env.GITHUB_LOCAL_CLI_ORIGIN;
-  return origin && /^http:\/\/127\.0\.0\.1:\d{1,5}$/u.test(origin) ? origin : undefined;
 }
 
 export function accountConnectionResult(result: string) {
@@ -84,23 +76,4 @@ export async function finishGitHubAccountConnection(accessToken: unknown, secure
   const result = accountConnectionResult("connected");
   result.cookies.set(GITHUB_ACCOUNT_COOKIE, cookie, { httpOnly: true, sameSite: "lax", maxAge: sessionSeconds, path: "/", secure });
   return result;
-}
-
-export async function linkLocalGitHubAccount(request: Request) {
-  const origin = githubLocalCliOrigin();
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (
-    !origin || request.headers.get("origin") !== origin || request.headers.get("host") !== new URL(origin).host ||
-    (forwardedFor && !["127.0.0.1", "::ffff:127.0.0.1", "::1"].includes(forwardedFor))
-  ) {
-    return new NextResponse(null, { status: 403 });
-  }
-  try {
-    const { stdout } = await execute("gh", ["auth", "token", "--hostname", "github.com"], {
-      timeout: 5000, maxBuffer: 8192, windowsHide: true,
-    });
-    return await finishGitHubAccountConnection(stdout.trim(), false);
-  } catch {
-    return accountConnectionResult("account-failed");
-  }
 }

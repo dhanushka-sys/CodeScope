@@ -18,6 +18,7 @@ export interface ExpressRouteChain {
     readonly kind: "middleware" | "handler";
     readonly label: string;
     readonly nodeId?: string;
+    readonly resolution?: "resolved" | "unresolved";
     readonly evidence: readonly SourceReference[];
   }[];
 }
@@ -34,6 +35,11 @@ export interface AnalysisResult {
     readonly resolvedEdges: number;
     readonly candidateEdges: number;
     readonly unresolvedConnections: number;
+    readonly databaseOperations?: number;
+    readonly entryPoints?: {
+      readonly frontend: readonly SourceReference[];
+      readonly backend: readonly SourceReference[];
+    };
     readonly issueCounts: Readonly<Record<AnalysisLayer, Readonly<Record<AnalysisIssueStatus, number>>>>;
     readonly issues: readonly AnalysisIssue[];
   };

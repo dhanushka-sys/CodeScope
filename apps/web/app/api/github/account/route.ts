@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
-import { accountConnectionResult, githubOAuthConfig, linkLocalGitHubAccount } from "../../../../src/server/github-account";
+import { accountConnectionResult, githubOAuthConfig } from "../../../../src/server/github-account";
 
 export const runtime = "nodejs";
 
@@ -26,5 +26,3 @@ export async function GET() {
   });
   return response;
 }
-
-export const POST = linkLocalGitHubAccount;

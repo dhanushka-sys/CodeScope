@@ -92,3 +92,21 @@ test("createGitHubRepositoryDataSource surfaces API errors cleanly", async () =>
       /public repositories/i.test(err.message),
   );
 });
+
+test("createGitHubRepositoryDataSource preserves Git-tree metadata-limit diagnostics", async () => {
+  const fetcher: typeof fetch = async () =>
+    Response.json({
+      code: "METADATA_LIMIT",
+      error: "This repository exceeds CodeScope's supported Git-tree metadata limit (8 MiB).",
+    }, { status: 413 });
+
+  const source = createGitHubRepositoryDataSource("https://github.com/owner/large-repo", { fetcher });
+  await assert.rejects(
+    loadExplorerDataset(source),
+    (err: unknown) =>
+      err instanceof GitHubAnalysisRequestError &&
+      err.code === "METADATA_LIMIT" &&
+      err.status === 413 &&
+      /Git-tree metadata limit \(8 MiB\)/i.test(err.message),
+  );
+});

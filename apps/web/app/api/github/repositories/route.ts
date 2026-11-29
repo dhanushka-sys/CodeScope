@@ -24,6 +24,9 @@ function statusFor(error: GitHubImportError | GitHubAppRequestError): number {
       return 429;
     case "timeout":
       return 504;
+    case "metadata_limit":
+    case "resource_limit":
+      return 413;
     case "unsafe_redirect":
     case "invalid_response":
     case "github_error":

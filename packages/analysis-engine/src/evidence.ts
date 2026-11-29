@@ -95,6 +95,12 @@ export interface Middleware extends AssetBase {
   readonly symbol: string;
 }
 
+export interface EventHook extends AssetBase {
+  readonly kind: 'event-hook';
+  readonly eventName: string;
+  readonly registrationKey: string;
+}
+
 export interface PrismaSchemaField {
   readonly name: string;
   readonly type: string;
@@ -115,12 +121,12 @@ export interface PrismaModel extends AssetBase {
   readonly schemaFields?: readonly PrismaSchemaField[];
 }
 
-export type SourceAsset = FileAsset | Component | Route | ApiCall | Service | Handler | Middleware | PrismaModel;
+export type SourceAsset = FileAsset | Component | Route | ApiCall | Service | Handler | Middleware | EventHook | PrismaModel;
 export type GraphNode<Asset extends SourceAsset = SourceAsset> = Asset & { readonly id: string };
 
 export type EdgeRelationship = 'imports' | 'renders' | 'calls' | 'handles' | 'uses-middleware' | 'queries' | 'relates';
 
-export type CandidateReason = 'multiple-route-matches' | 'incomplete-dispatch';
+export type CandidateReason = 'multiple-route-matches' | 'incomplete-dispatch' | 'conditional-origin';
 
 export type EdgeResolution =
   | { readonly resolution: 'resolved'; readonly confidence: 'high' }
@@ -248,7 +254,8 @@ export function createGraphEdge(input: GraphEdgeInput): GraphEdge {
   if (!coherentStatus) {
     throw new TypeError('Edge confidence must match the resolution status.');
   }
-  if (candidateReason !== undefined && candidateReason !== 'multiple-route-matches' && candidateReason !== 'incomplete-dispatch') {
+  if (candidateReason !== undefined && candidateReason !== 'multiple-route-matches' && candidateReason !== 'incomplete-dispatch' &&
+      candidateReason !== 'conditional-origin') {
     throw new TypeError('Candidate edge reason must be a supported typed reason.');
   }
   if (resolution === 'resolved' && candidateReason !== undefined) {
@@ -328,6 +335,8 @@ function assetKey(asset: SourceAsset): readonly string[] {
     case 'handler':
     case 'middleware':
       return [asset.symbol];
+    case 'event-hook':
+      return [asset.eventName, asset.registrationKey];
     case 'route':
       return [asset.method.toUpperCase(), asset.routePath, asset.mountContext, asset.registrationKey];
     case 'api-call':

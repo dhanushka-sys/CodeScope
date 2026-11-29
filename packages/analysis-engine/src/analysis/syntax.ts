@@ -58,7 +58,8 @@ interface TraceState {
 
 const sourceExtension = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const implicitExtensions = [".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"];
-const runtimePackages = new Set(["express", "@prisma/client", "next", "react"]);
+const runtimePackages = new Set(["express", "express-async-handler", "@prisma/client", "next", "react", "react-dom",
+  "react-router", "react-router-dom", "axios"]);
 
 export function createSyntaxIndex(snapshot: RepositorySnapshot): SyntaxIndex {
   const issues: AnalysisIssue[] = [];
@@ -100,7 +101,7 @@ export function createSyntaxIndex(snapshot: RepositorySnapshot): SyntaxIndex {
       ".mjs": [".mts", ".d.mts"], ".cjs": [".cts", ".d.cts"],
     };
     const substitute = alternatives[extension];
-    const candidates = extension
+    const candidates = sourceExtension.test(path)
       ? [...(substitute?.map((suffix) => path.slice(0, -extension.length) + suffix) ?? []), path]
       : [path, ...implicitExtensions.map((suffix) => path + suffix), ...implicitExtensions.map((suffix) => posix.join(path, `index${suffix}`))];
     return candidates.find((candidate) => eligibleSources.has(candidate));
@@ -213,7 +214,29 @@ export function createSyntaxIndex(snapshot: RepositorySnapshot): SyntaxIndex {
       if (receiver?.kind === "external" && (receiver.name === "*" || receiver.name === "default")) {
         return { ...receiver, name: node.name.text };
       }
+      const declaration = receiver?.kind === "symbol" ? receiver.symbol.valueDeclaration : undefined;
+      const value = declaration && (ts.isVariableDeclaration(declaration) && ts.isIdentifier(declaration.name) &&
+          ts.isVariableDeclarationList(declaration.parent) && (declaration.parent.flags & ts.NodeFlags.Const)
+        ? declaration.initializer : ts.isExportAssignment(declaration) && !declaration.isExportEquals ? declaration.expression : undefined);
+      if (value && ts.isObjectLiteralExpression(value)) {
+        return prefixTrace(traceObjectMember(value, node.name.text, state), receiver!.evidence);
+      }
       return undefined;
+    }
+    if (ts.isCallExpression(node)) {
+      const specifier = requireSpecifier(node);
+      if (specifier) {
+        const target = resolveModule(node.getSourceFile().fileName, specifier.text);
+        if (target.kind === "external") return traceModuleExport(specifier, "default", node, state);
+        const source = target.kind === "local" ? program.getSourceFile(target.path) : undefined;
+        if (source) {
+          const assignments = commonJsExports(source);
+          if (assignments.length === 0 || (assignments.length === 1 && ts.isObjectLiteralExpression(assignments[0]!.right))) {
+            return traceModuleExport(specifier, "*", node, state);
+          }
+        }
+        return traceModuleExport(specifier, "default", node, state);
+      }
     }
     const symbol = checker.getSymbolAtLocation(node);
     return symbol && traceSymbol(symbol, state);
@@ -223,8 +246,11 @@ export function createSyntaxIndex(snapshot: RepositorySnapshot): SyntaxIndex {
     if (state.remaining-- <= 0 || state.visited.has(symbol)) return undefined;
     state.visited.add(symbol);
     try {
+      const [site, competing] = symbol.declarations ?? [];
+      const required = !competing && site && traceRequireBinding(site, state);
+      if (required) return required;
       if (symbol.flags & ts.SymbolFlags.Alias) {
-        const [declaration, competing] = symbol.declarations ?? [];
+        const declaration = site;
         if (!declaration || competing) return undefined;
         if (ts.isImportSpecifier(declaration)) {
           const clause = declaration.parent.parent;
@@ -244,13 +270,79 @@ export function createSyntaxIndex(snapshot: RepositorySnapshot): SyntaxIndex {
       const declaration = canonical.valueDeclaration;
       if (!declaration || !eligibleSources.has(declaration.getSourceFile().fileName)) return undefined;
       if (ts.isVariableDeclaration(declaration) && ts.isVariableDeclarationList(declaration.parent) &&
-          (declaration.parent.flags & ts.NodeFlags.Const) && declaration.initializer && isAliasExpression(declaration.initializer)) {
+          (declaration.parent.flags & ts.NodeFlags.Const) && declaration.initializer &&
+          isAliasExpression(declaration.initializer)) {
         return prefixTrace(traceNode(declaration.initializer, state), [reference(declaration)]);
       }
       return { kind: "symbol", symbol: canonical, evidence: [] };
     } finally {
       state.visited.delete(symbol);
     }
+  }
+
+  function traceRequireBinding(declaration: ts.Declaration, state: TraceState): Trace | undefined {
+    const element = ts.isBindingElement(declaration) && ts.isObjectBindingPattern(declaration.parent) &&
+      !declaration.dotDotDotToken && !declaration.initializer ? declaration : undefined;
+    const variable = element ? element.parent.parent : declaration;
+    if (!ts.isVariableDeclaration(variable) || !ts.isVariableDeclarationList(variable.parent) ||
+        !(variable.parent.flags & ts.NodeFlags.Const) || !variable.initializer ||
+        !ts.isCallExpression(variable.initializer) || !requireSpecifier(variable.initializer)) return undefined;
+    if (!element) return prefixTrace(traceNode(variable.initializer, state), [reference(variable)]);
+    const name = element.propertyName ?? element.name;
+    const specifier = requireSpecifier(variable.initializer)!;
+    return ts.isIdentifier(name) || ts.isStringLiteral(name)
+      ? traceModuleExport(specifier, name.text, variable, state) : undefined;
+  }
+
+  function unshadowed(node: ts.Identifier): boolean {
+    return !checker.getSymbolAtLocation(node)?.declarations?.length;
+  }
+
+  function requireSpecifier(call: ts.CallExpression): ts.StringLiteralLike | undefined {
+    const [specifier] = call.arguments;
+    if (!call.questionDotToken && call.arguments.length === 1 && specifier && ts.isStringLiteralLike(specifier) &&
+        ts.isIdentifier(call.expression) && call.expression.text === "require" && unshadowed(call.expression)) return specifier;
+  }
+
+  const commonJsCache = new WeakMap<ts.SourceFile, ts.BinaryExpression[]>();
+  function commonJsExports(source: ts.SourceFile): ts.BinaryExpression[] {
+    const existing = commonJsCache.get(source);
+    if (existing) return existing;
+    const assignments = source.statements.flatMap((statement) => {
+      if (!ts.isExpressionStatement(statement)) return [];
+      const expression = statement.expression;
+      if (!ts.isBinaryExpression(expression) || expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return [];
+      const { left } = expression;
+      if (!ts.isPropertyAccessExpression(left) || left.name.text !== "exports" || !ts.isIdentifier(left.expression) ||
+          left.expression.text !== "module") return [];
+      const receiver = left.expression;
+      const declarations = checker.getSymbolAtLocation(receiver)?.declarations ?? [];
+      return declarations.every((declaration) => declaration === receiver || declaration === expression ||
+        (ts.isBinaryExpression(declaration) && declaration.left === left))
+        ? [expression] : [];
+    });
+    commonJsCache.set(source, assignments);
+    return assignments;
+  }
+
+  function traceObjectMember(object: ts.ObjectLiteralExpression, name: string, state: TraceState): Trace | undefined {
+    // Spreads and computed keys could override any earlier member.
+    if (object.properties.some((property) => !property.name || ts.isComputedPropertyName(property.name))) return undefined;
+    const property = object.properties.findLast((item) =>
+      item.name && (ts.isIdentifier(item.name) || ts.isStringLiteral(item.name)) && item.name.text === name);
+    if (!property) return undefined;
+    if (ts.isShorthandPropertyAssignment(property)) {
+      const symbol = checker.getShorthandAssignmentValueSymbol(property);
+      return symbol && prefixTrace(traceSymbol(symbol, state), [reference(property)]);
+    }
+    if (ts.isMethodDeclaration(property) || (ts.isPropertyAssignment(property) &&
+        (ts.isArrowFunction(property.initializer) || ts.isFunctionExpression(property.initializer)))) {
+      const symbol = checker.getSymbolAtLocation(property.name);
+      return symbol && { kind: "symbol", symbol, evidence: [reference(property)] };
+    }
+    return ts.isPropertyAssignment(property)
+      ? prefixTrace(traceNode(property.initializer, state), [reference(property)])
+      : undefined;
   }
 
   function traceImport(statement: ts.ImportDeclaration | ts.JSDocImportTag, name: string, state: TraceState): Trace | undefined {
@@ -289,6 +381,17 @@ export function createSyntaxIndex(snapshot: RepositorySnapshot): SyntaxIndex {
     try {
       const stars: ts.ExportDeclaration[] = [];
       const direct: (Trace | undefined)[] = [];
+      const commonJs = commonJsExports(source);
+      if (commonJs.length === 1) {
+        const assignment = commonJs[0]!;
+        if (name === "default") direct.push(prefixTrace(traceNode(assignment.right, state), [reference(assignment)]));
+        else if (ts.isObjectLiteralExpression(assignment.right)) {
+          direct.push(prefixTrace(traceObjectMember(assignment.right, name, state), [reference(assignment)]));
+        }
+      } else if (commonJs.length > 1) {
+        state.ambiguous = true;
+        return undefined;
+      }
       for (const statement of source.statements) {
         if (ts.isExportDeclaration(statement)) {
           if (statement.isTypeOnly) continue;
@@ -361,6 +464,15 @@ export function createSyntaxIndex(snapshot: RepositorySnapshot): SyntaxIndex {
 
   for (const source of sources) {
     for (const statement of source.statements) {
+      if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          const initializer = declaration.initializer;
+          const specifier = initializer && ts.isCallExpression(initializer) && requireSpecifier(initializer);
+          if (specifier && resolveModule(source.fileName, specifier.text).kind === "missing") {
+            issues.push(issue("unresolved", "The required module does not resolve to an eligible file in the imported snapshot.", [reference(specifier)]));
+          }
+        }
+      }
       if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
       const specifier = statement.moduleSpecifier;
       if (!specifier || !ts.isStringLiteralLike(specifier)) continue;

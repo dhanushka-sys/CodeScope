@@ -343,6 +343,24 @@ test("imports pinned source blobs when an archive exceeds its download limit", a
   assert.equal(transport.requests.at(-1), `${api}/git/blobs/${sha}`);
 });
 
+test("reports oversized GitHub tree metadata as an import limit before fetching source blobs", async () => {
+  const treeSha = "c4".repeat(20);
+  const transport = fakeTransport(
+    Response.json({ ...repositoryMetadata, size: 50_000 }),
+    refResponse(),
+    Response.json({ sha: commit, tree: { sha: treeSha } }),
+    new Response(" ".repeat(8 * 1024 * 1024 + 1)),
+  );
+  await assert.rejects(importGitHubRepository("https://github.com/Octo/Notes", {
+    fetch: transport.fetch, sourceFallback: true,
+  }), {
+    code: "metadata_limit",
+    message: /exceeds CodeScope's supported Git-tree metadata limit \(8 MiB\)/u,
+  });
+  assert.deepEqual(transport.requests, [api, `${api}/git/ref/heads/release/v1`,
+    `${api}/git/commits/${commit}`, `${api}/git/trees/${treeSha}?recursive=1`]);
+});
+
 test("enforces the entry limit against the complete recursive Git tree", async () => {
   const treeSha = "c4".repeat(20);
   const treeEntry = { type: "tree", mode: "040000", sha: "d5".repeat(20), path: "src" };
@@ -361,9 +379,34 @@ test("enforces the entry limit against the complete recursive Git tree", async (
       sourceFallback: true,
       limits: { maxEntries: 1 },
     }),
-    { code: "LIMIT_EXCEEDED" },
+    { code: "resource_limit", message: /retained Git-tree entry limit/u },
   );
   assert.equal(transport.requests.length, 6);
+});
+
+test("classifies a truncated Git tree as metadata exhaustion but malformed tree metadata as invalid response", async () => {
+  const treeSha = "c4".repeat(20);
+  const truncated = fakeTransport(
+    Response.json({ ...repositoryMetadata, size: 50_000 }),
+    refResponse(),
+    Response.json({ sha: commit, tree: { sha: treeSha } }),
+    Response.json({ sha: treeSha, truncated: true, tree: [] }),
+  );
+  await assert.rejects(
+    importGitHubRepository("https://github.com/Octo/Notes", { fetch: truncated.fetch, sourceFallback: true }),
+    { code: "metadata_limit", message: /truncated.*supported metadata limit/iu },
+  );
+
+  const malformed = fakeTransport(
+    Response.json({ ...repositoryMetadata, size: 50_000 }),
+    refResponse(),
+    Response.json({ sha: commit, tree: { sha: treeSha } }),
+    Response.json({ sha: treeSha, truncated: false, tree: "not-an-array" }),
+  );
+  await assert.rejects(
+    importGitHubRepository("https://github.com/Octo/Notes", { fetch: malformed.fetch, sourceFallback: true }),
+    { code: "invalid_response", message: /invalid repository tree/u },
+  );
 });
 
 test("rejects unsafe, cross-repository, and unpinned archive redirects before following them", async () => {

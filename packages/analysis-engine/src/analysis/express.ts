@@ -1,6 +1,8 @@
 import { METHODS } from "node:http";
 import ts from "typescript";
 import type { SourceReference } from "../evidence.js";
+import { callableFromSymbol, enclosingCallable, isConstBinding, unwrap } from "./functions.js";
+import { isEnvironmentReference, staticObjectProperty, staticString } from "./static-values.js";
 import type { SyntaxIndex } from "./syntax.js";
 import type { AnalysisIssue } from "./types.js";
 
@@ -10,10 +12,12 @@ export interface ExpressExecutionStep {
   readonly callback?: ts.FunctionLikeDeclaration;
   readonly evidence: readonly SourceReference[];
   readonly source: SourceReference;
+  readonly resolved: boolean;
 }
 
 export interface ExpressOrigin {
   readonly origin: string;
+  readonly conditional: boolean;
   readonly evidence: readonly SourceReference[];
 }
 
@@ -68,11 +72,11 @@ function stringLiteral(node: ts.Node | undefined): string | undefined {
   return node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined;
 }
 
-function staticPath(value: string | undefined, prefix: boolean): string | undefined {
+function staticPath(value: string | undefined): string | undefined {
   if (!value?.startsWith("/")) return undefined;
   const segments = value.split("/").slice(1);
   if (segments.at(-1) === "") segments.pop();
-  if (segments.some((segment) => !/^[A-Za-z0-9._~%+-]+$/.test(segment) && (prefix || !/^:[A-Za-z_]\w*$/.test(segment)))) {
+  if (segments.some((segment) => !/^[A-Za-z0-9._~%+-]+$/.test(segment) && !/^:[A-Za-z_]\w*$/.test(segment))) {
     return undefined;
   }
   // '+' and '%' may be interpreted by path-to-regexp or decoded by a proxy.
@@ -95,6 +99,8 @@ function findCallback(declaration: ts.Declaration | undefined): TypeScriptCallba
     const expression = declaration.expression;
     return ts.isArrowFunction(expression) || ts.isFunctionExpression(expression) ? expression : undefined;
   }
+  if (ts.isPropertyAssignment(declaration) &&
+      (ts.isArrowFunction(declaration.initializer) || ts.isFunctionExpression(declaration.initializer))) return declaration.initializer;
   return undefined;
 }
 
@@ -128,52 +134,96 @@ function supportedRouterOptions(arguments_: readonly ts.Expression[]): boolean {
         (["caseSensitive", "strict"].includes(property.name.text) && property.initializer.kind === ts.SyntaxKind.FalseKeyword)));
 }
 
-function literalOrigin(args: readonly ts.Expression[]): string | undefined {
+function listenerOrigin(args: readonly ts.Expression[], index: SyntaxIndex): { origin: string; conditional: boolean; proof: readonly SourceReference[] } | undefined {
   const [port, address] = args;
-  const hostname = stringLiteral(address);
-  if (!port || !ts.isNumericLiteral(port) || !hostname || !/^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(hostname) ||
-      hostname === "0.0.0.0") return undefined;
-  const portNumber = Number(port.text);
+  const staticAddress = address && staticString(address, index);
+  const hostname = staticAddress?.value;
+  const number = port && listenerPort(port, index);
+  if (!number) return undefined;
+  const portNumber = Number(number.value);
   if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) return undefined;
+  if (hostname && !/^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(hostname)) return undefined;
+  if (!hostname && address && !ts.isArrowFunction(address) && !ts.isFunctionExpression(address)) return undefined;
+  const implicitHost = !hostname || hostname === "0.0.0.0";
   try {
-    return new URL(`http://${hostname}:${portNumber}`).origin;
+    return { origin: new URL(`http://${implicitHost ? "localhost" : hostname}:${portNumber}`).origin,
+      conditional: implicitHost || !!number.conditional || !!staticAddress?.conditional,
+      proof: [...number.evidence, ...staticAddress?.evidence ?? []] };
   } catch {
     return undefined;
   }
 }
 
+function listenerPort(expression: ts.Expression, index: SyntaxIndex, depth = 0): ReturnType<typeof staticString> {
+  if (depth > 12) return undefined;
+  const value = unwrap(expression);
+  if (ts.isNumericLiteral(value)) return { value: value.text, evidence: [index.reference(value)] };
+  if (ts.isBinaryExpression(value) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(value.operatorToken.kind)) {
+    const parameter = unwrap(value.left);
+    const environment = ts.isCallExpression(parameter) && ts.isIdentifier(parameter.expression) && parameter.expression.text === "Number" &&
+      !index.checker.getSymbolAtLocation(parameter.expression) && parameter.arguments.length === 1 ? parameter.arguments[0]! : parameter;
+    if (isEnvironmentReference(environment, index, depth)) {
+      const fallback = listenerPort(value.right, index, depth + 1);
+      if (fallback) return { ...fallback, conditional: true, evidence: [index.reference(value), ...fallback.evidence] };
+    }
+  }
+  if (ts.isPropertyAccessExpression(value)) {
+    const property = staticObjectProperty(value, index);
+    const resolved = property && listenerPort(property.value, index, depth + 1);
+    if (property && resolved) return { ...resolved, conditional: true, evidence: [...property.evidence, ...resolved.evidence] };
+  }
+  const binding = ts.isIdentifier(value) ? index.binding(value) : undefined;
+  const declaration = binding?.symbol.valueDeclaration;
+  if (!declaration || !isConstBinding(declaration) || !declaration.initializer) return undefined;
+  const resolved = listenerPort(declaration.initializer, index, depth + 1);
+  return resolved && { ...resolved, evidence: [index.reference(declaration), ...binding?.evidence ?? [], ...resolved.evidence] };
+}
+
 export function extractExpress(index: SyntaxIndex): ExpressFacts {
-  const instances = new Map<ts.Symbol, ExpressInstance>();
+  const instances = new Map<ts.Declaration, ExpressInstance>();
+  const fluentRegistrations: { instance: ExpressInstance; registrations: readonly { member: string; call: ts.CallExpression }[] }[] = [];
   const issues: AnalysisIssue[] = [];
   const counts = new Map<ExpressInstance, Map<string, number>>();
+  const startupSites = new Map<ts.FunctionLikeDeclaration, readonly SourceReference[]>();
 
   function issue(status: AnalysisIssue["status"], reason: string, evidence: readonly SourceReference[]) {
     issues.push({ layer: "express", status, reason, evidence });
   }
 
-  function discoverInstance(declaration: ts.VariableDeclaration) {
-    const { initializer, name } = declaration;
-    if (!initializer || !ts.isCallExpression(initializer) || !ts.isIdentifier(name)) return;
-    const factory = index.externalImport(initializer.expression);
+  function discoverInstance(declaration: ts.VariableDeclaration | ts.ExportAssignment) {
+    const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : declaration.expression;
+    if (!initializer) return;
+    let expression = unwrap(initializer);
+    const registrations: { member: string; call: ts.CallExpression }[] = [];
+    while (ts.isCallExpression(expression) && ts.isPropertyAccessExpression(expression.expression) &&
+      ts.isCallExpression(expression.expression.expression) && !expression.questionDotToken && !expression.expression.questionDotToken) {
+      registrations.push({ member: expression.expression.name.text, call: expression });
+      expression = expression.expression.expression;
+    }
+    if (!ts.isCallExpression(expression)) return;
+    const factory = index.externalImport(expression.expression);
     if (factory?.module !== "express" || !["default", "Router"].includes(factory.name)) return;
     const source = index.reference(declaration);
-    if (!(declaration.parent.flags & ts.NodeFlags.Const) || !ts.isVariableStatement(declaration.parent.parent) ||
-        !ts.isSourceFile(declaration.parent.parent.parent)) {
-      issue("unsupported", "Express factories must have a top-level const binding for static routing analysis.", [source]);
+    const name = ts.isVariableDeclaration(declaration) ? declaration.name : undefined;
+    if (ts.isVariableDeclaration(declaration) && (!name || !ts.isIdentifier(name) || !isConstBinding(declaration) ||
+        !ts.isVariableStatement(declaration.parent.parent) || !ts.isSourceFile(declaration.parent.parent.parent)) ||
+        ts.isExportAssignment(declaration) && (declaration.isExportEquals || !ts.isSourceFile(declaration.parent))) {
+      issue("unsupported", "Express factories require a top-level const binding or default export for static routing analysis.", [source]);
       return;
     }
-    const binding = index.binding(name);
-    if (!binding) return;
     const kind = factory.name === "Router" ? "router" : "app";
-    const customMatching = kind === "router" && !supportedRouterOptions(initializer.arguments);
+    const customMatching = kind === "router" && !supportedRouterOptions(expression.arguments);
     if (customMatching) issue("unsupported", "Router options may change default path matching semantics.", [source]);
-    instances.set(binding.symbol, {
-      kind, source, key: JSON.stringify([source.path, name.text]), evidence: [source, ...factory.evidence],
+    const instance: ExpressInstance = {
+      kind, source, key: JSON.stringify([source.path, name?.getText() ?? "default"]), evidence: [source, ...factory.evidence],
       layers: [], origins: [], customMatching, dynamicRegistration: false, listens: false,
-    });
+    };
+    instances.set(declaration, instance);
+    if (registrations.length) fluentRegistrations.push({ instance, registrations: registrations.reverse() });
   }
 
   function callable(expression: ts.Expression): ParsedCallback {
+    expression = unwrap(expression);
     if (ts.isArrowFunction(expression) || ts.isFunctionExpression(expression)) {
       return { callback: expression, label: expression.name?.text ?? "inline callback", evidence: [], complete: true };
     }
@@ -181,14 +231,23 @@ export function extractExpress(index: SyntaxIndex): ExpressFacts {
     if (binding) {
       const declarations = [binding.symbol.valueDeclaration, ...(binding.symbol.declarations ?? [])];
       for (const declaration of declarations) {
+        const wrapper = declaration && ts.isVariableDeclaration(declaration) && declaration.initializer &&
+          ts.isCallExpression(declaration.initializer) && declaration.initializer;
         const callback = findCallback(declaration);
         if (declaration && callback) {
           const evidence = declaration === callback ? [index.reference(callback)] : [index.reference(declaration), index.reference(callback)];
           return { callback, label: binding.symbol.name, evidence: [...evidence, ...binding.evidence], complete: true };
         }
+        if (declaration && wrapper && ts.isVariableDeclarationList(declaration.parent) &&
+            (declaration.parent.flags & ts.NodeFlags.Const)) {
+          const wrapped = asyncHandler(wrapper);
+          if (wrapped) return { ...wrapped, label: binding.symbol.name, evidence: [index.reference(declaration), ...binding.evidence, ...wrapped.evidence] };
+        }
       }
     }
     if (ts.isCallExpression(expression)) {
+      const wrapped = asyncHandler(expression);
+      if (wrapped) return wrapped;
       const external = index.externalImport(expression.expression);
       if (external?.module === "express" && expressMiddlewareFactories.has(external.name)) {
         return { label: `express.${external.name}()`, evidence: external.evidence, complete: true };
@@ -197,15 +256,27 @@ export function extractExpress(index: SyntaxIndex): ExpressFacts {
     return { label: expression.getText().slice(0, 80), evidence: binding?.evidence ?? [], complete: false };
   }
 
+  function asyncHandler(expression: ts.CallExpression): ParsedCallback | undefined {
+    const imported = index.externalImport(expression.expression);
+    const [callback] = expression.arguments;
+    if (imported?.module !== "express-async-handler" || imported.name !== "default" ||
+        expression.arguments.length !== 1 || !callback) return undefined;
+    const target = unwrap(callback);
+    if (!ts.isArrowFunction(target) && !ts.isFunctionExpression(target)) return undefined;
+    return { callback: target, label: target.name?.text ?? "async handler", complete: true,
+      evidence: [index.reference(expression), index.reference(target), ...imported.evidence] };
+  }
+
   function step(expression: ts.Expression, kind: ExpressExecutionStep["kind"], parsed: ParsedCallback): ExpressExecutionStep {
     const source = index.reference(expression);
-    return { kind, source, label: parsed.label, evidence: [source, ...parsed.evidence],
+    return { kind, source, label: parsed.label, evidence: [source, ...parsed.evidence], resolved: parsed.complete,
       ...(parsed.callback ? { callback: parsed.callback } : {}) };
   }
 
   function bindInstance(expression: ts.Expression) {
     const binding = index.binding(expression);
-    const instance = binding && instances.get(binding.symbol);
+    const declaration = binding?.symbol.valueDeclaration;
+    const instance = declaration && instances.get(declaration);
     return instance && binding ? { instance, evidence: binding.evidence } : undefined;
   }
 
@@ -230,8 +301,10 @@ export function extractExpress(index: SyntaxIndex): ExpressFacts {
     if (!first) return;
     let path = "/";
     let args = call.arguments as readonly ts.Expression[];
-    if (stringLiteral(first) !== undefined) {
-      const prefix = staticPath(stringLiteral(first), true);
+    const resolvedPath = staticString(first, index);
+    if (resolvedPath && !resolvedPath.conditional) {
+      evidence = [...evidence, ...resolvedPath.evidence];
+      const prefix = staticPath(resolvedPath.value);
       if (prefix === undefined) {
         instance.dynamicRegistration = true;
         issue("unsupported", "This Express middleware mount uses an unsupported path pattern.", evidence);
@@ -265,14 +338,14 @@ export function extractExpress(index: SyntaxIndex): ExpressFacts {
     }
   }
 
-  function registerRoute(instance: ExpressInstance, method: string, call: ts.CallExpression, evidence: readonly SourceReference[]) {
-    const [first, ...rest] = call.arguments;
-    if (rest.length === 0 && method === "get" && instance.kind === "app") return;
-    const path = staticPath(stringLiteral(first), false);
-    const expressions = flattenCallbacks(rest);
+  function registerRoute(instance: ExpressInstance, method: string, call: ts.CallExpression, evidence: readonly SourceReference[],
+    pathExpression: ts.Expression | undefined, callbacks: readonly ts.Expression[]) {
+    const resolvedPath = pathExpression && staticString(pathExpression, index);
+    const path = staticPath(resolvedPath?.conditional ? undefined : resolvedPath?.value);
+    const expressions = flattenCallbacks(callbacks);
     if (path === undefined || expressions.length === 0) {
       instance.dynamicRegistration = true;
-      issue("unsupported", "Express routes require a literal simple path and a visible callback list.", evidence);
+      issue("unsupported", "Express routes require a statically resolvable simple path and a visible callback list.", evidence);
       return;
     }
     let complete = true;
@@ -297,7 +370,32 @@ export function extractExpress(index: SyntaxIndex): ExpressFacts {
     }
     const source = index.reference(call);
     instance.layers.push({ kind: "route", key: registrationKey(instance, method, path), method: method.toUpperCase(),
-      path, source, evidence, steps, complete });
+      path, source, evidence: [...evidence, ...resolvedPath?.evidence ?? []], steps, complete });
+  }
+
+  function collectRouteChain(call: ts.CallExpression): boolean {
+    const chain: { method: string; call: ts.CallExpression }[] = [];
+    let current = call;
+    while (ts.isPropertyAccessExpression(current.expression) && !current.questionDotToken && !current.expression.questionDotToken) {
+      const access = current.expression;
+      if (access.name.text === "route") {
+        if (!chain.length) return false;
+        const target = bindInstance(access.expression);
+        if (!target) return false;
+        const { instance } = target;
+        const routeSource = index.reference(current);
+        const evidence = [routeSource, ...target.evidence, ...instance.evidence];
+        if (!topLevelStatement(call) || routeSource.path !== instance.source.path || instance.customMatching) return false;
+        for (const link of chain.reverse()) {
+          registerRoute(instance, link.method, link.call, [index.reference(link.call), ...evidence], current.arguments[0], link.call.arguments);
+        }
+        return true;
+      }
+      if (!routeMethods.has(access.name.text) || !ts.isCallExpression(access.expression)) return false;
+      chain.push({ method: access.name.text, call: current });
+      current = access.expression;
+    }
+    return false;
   }
 
   function collectCall(call: ts.CallExpression) {
@@ -314,6 +412,19 @@ export function extractExpress(index: SyntaxIndex): ExpressFacts {
 
     const source = index.reference(call);
     const evidence = [source, ...target.evidence, ...instance.evidence];
+    if (member === "listen" && instance.kind === "app" && !call.questionDotToken && !receiver.questionDotToken) {
+      const owner = enclosingCallable(call);
+      const startup = owner && startupSites.get(owner);
+      const directlyInStartup = startup && ts.isExpressionStatement(call.parent) && call.parent.parent === owner.body;
+      if (topLevelStatement(call) || directlyInStartup) {
+        instance.listens = true;
+        const origin = listenerOrigin(call.arguments, index);
+        if (origin) instance.origins.push({ origin: origin.origin, conditional: origin.conditional || !!startup,
+          evidence: [...evidence, ...origin.proof, ...startup ?? []] });
+        else issue("unresolved", "Express listen does not specify a statically supported host and port.", evidence);
+        return;
+      }
+    }
     if (member === undefined) {
       instance.dynamicRegistration = true;
       issue("unsupported", "Cannot determine the method of a computed Express registration.", evidence);
@@ -330,28 +441,45 @@ export function extractExpress(index: SyntaxIndex): ExpressFacts {
       issue("unsupported", "Custom Express path settings prevent confirmation of default route matching.", evidence);
     } else if (member === "use") {
       registerUse(instance, call, evidence);
-    } else if (member === "listen" && instance.kind === "app") {
-      instance.listens = true;
-      const origin = literalOrigin(call.arguments);
-      if (origin) instance.origins.push({ origin, evidence });
-      else issue("unresolved", "Express listen does not specify a statically supported host and port.", evidence);
     } else if (member === "param" || member === "route") {
       instance.dynamicRegistration = true;
       issue("unsupported", `Express ${member} registration is outside the static route scope.`, evidence);
     } else if (routeMethods.has(member)) {
-      registerRoute(instance, member, call, evidence);
+      const [path, ...callbacks] = call.arguments;
+      registerRoute(instance, member, call, evidence, path, callbacks);
     }
   }
 
   for (const source of index.sources) {
+    for (const statement of source.statements) {
+      if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression) || statement.expression.questionDotToken) continue;
+      const call = statement.expression;
+      const binding = ts.isIdentifier(call.expression) && index.binding(call.expression);
+      const target = binding && callableFromSymbol(binding.symbol);
+      if (target && binding && target.getSourceFile() === source) startupSites.set(target, [index.reference(call), ...binding.evidence]);
+    }
     function visit(node: ts.Node) {
-      if (ts.isVariableDeclaration(node)) discoverInstance(node);
+      if (ts.isVariableDeclaration(node) || ts.isExportAssignment(node)) discoverInstance(node);
       ts.forEachChild(node, visit);
     }
     visit(source);
   }
+  for (const { instance, registrations } of fluentRegistrations) {
+    for (const { member, call } of registrations) {
+      const evidence = [index.reference(call), ...instance.evidence];
+      if (member === "use" && !instance.customMatching) registerUse(instance, call, evidence);
+      else if (routeMethods.has(member) && !instance.customMatching) {
+        const [path, ...callbacks] = call.arguments;
+        registerRoute(instance, member, call, evidence, path, callbacks);
+      } else {
+        instance.dynamicRegistration = true;
+        issue("unsupported", "A chained Express factory method is outside statically supported registration.", evidence);
+      }
+    }
+  }
   for (const source of index.sources) {
     function visit(node: ts.Node) {
+      if (ts.isExpressionStatement(node) && ts.isCallExpression(node.expression) && collectRouteChain(node.expression)) return;
       if (ts.isCallExpression(node)) collectCall(node);
       ts.forEachChild(node, visit);
     }

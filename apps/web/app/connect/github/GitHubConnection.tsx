@@ -23,6 +23,7 @@ export function GitHubConnection({ setupResult, accountMethod }: {
   useEffect(() => {
     if (result !== "connected" || !connected) return;
     notifyGitHubSessionChanged();
+    window.close();
     setResult(undefined);
     const url = new URL(window.location.href);
     url.searchParams.delete("github");
@@ -71,16 +72,8 @@ export function GitHubConnection({ setupResult, accountMethod }: {
               </a>}
             {!checking && !unavailable && (!connected || session.access !== "account") && accountMethod && (
               <div className="gh-account-option">
-                {accountMethod === "oauth" ? (
-                  <a href="/api/github/account" className="gh-action">Connect as a collaborator</a>
-                ) : (
-                  <form method="post" action="/api/github/account">
-                    <button className="gh-action" type="submit">Use local GitHub account</button>
-                  </form>
-                )}
-                <p>{accountMethod === "oauth"
-                  ? "GitHub requests its repo scope for private access. It includes write permissions. CodeScope uses it to read repositories you can access."
-                  : "Use your existing GitHub CLI sign-in to read private repositories you own or collaborate on."}</p>
+                <a href="/api/github/account" className="gh-action">Connect as a collaborator</a>
+                <p>GitHub requests its repo scope for private access. It includes write permissions. CodeScope uses it to read repositories you can access.</p>
               </div>
             )}
             <p className="gh-footnote">{connected ? "You can now return to your original CodeScope tab."

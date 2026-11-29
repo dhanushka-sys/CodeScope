@@ -43,6 +43,7 @@ function prefixMatch(prefix: string, routePath: string): "yes" | "maybe" | "no" 
   let conditional = false;
   for (const [i, part] of parts.entries()) {
     const routePart = routeParts[i]!;
+    if (part.startsWith(":")) continue;
     if (routePart.startsWith(":")) conditional = true;
     else if (part !== routePart) return "no";
   }

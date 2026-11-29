@@ -8,6 +8,7 @@ export interface LocalCall {
 }
 
 interface LocalCallGap {
+  readonly site: ts.CallExpression;
   readonly reason: string;
   readonly evidence: readonly SourceReference[];
 }
@@ -39,23 +40,31 @@ export function isConstBinding(declaration: ts.Node): declaration is ts.Variable
     Boolean(declaration.parent.flags & ts.NodeFlags.Const);
 }
 
-export function callableFromSymbol(symbol: ts.Symbol): ts.FunctionLikeDeclaration | undefined {
+export function callableFromSymbol(symbol: ts.Symbol, index?: SyntaxIndex): ts.FunctionLikeDeclaration | undefined {
   const declaration = symbol.valueDeclaration;
   if (!declaration) return undefined;
-  if (ts.isFunctionDeclaration(declaration) && declaration.body) return declaration;
+  if ((ts.isFunctionDeclaration(declaration) || ts.isMethodDeclaration(declaration)) && declaration.body) return declaration;
   const expression = isConstBinding(declaration) ? declaration.initializer :
-    ts.isExportAssignment(declaration) && !declaration.isExportEquals ? declaration.expression : undefined;
+    ts.isExportAssignment(declaration) && !declaration.isExportEquals ? declaration.expression :
+      ts.isPropertyAssignment(declaration) ? declaration.initializer : undefined;
   if (expression) {
     const value = unwrap(expression);
     if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) return value;
+    if (index && ts.isCallExpression(value)) {
+      const binding = index.externalImport(value.expression);
+      const callback = value.arguments[0] && unwrap(value.arguments[0]);
+      if (binding?.module === "react" && ["useCallback", "memo", "forwardRef"].includes(binding.name) &&
+          callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return callback;
+    }
   }
   return undefined;
 }
 
 export function callableLabel(node: ts.FunctionLikeDeclaration): string {
   if (node.name && ts.isIdentifier(node.name)) return node.name.text;
-  const parent = node.parent;
+  const parent = ts.isCallExpression(node.parent) ? node.parent.parent : node.parent;
   if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) return parent.name.text;
+  if (ts.isPropertyAssignment(parent) && ts.isIdentifier(parent.name)) return parent.name.text;
   return ts.isExportAssignment(parent) ? "default" : "Anonymous callback";
 }
 
@@ -79,14 +88,15 @@ export function indexFunctions(index: SyntaxIndex) {
         // Property calls can resolve via a proven namespace binding. Arbitrary receivers stay opaque.
         if (owner && (ts.isIdentifier(callee) || ts.isPropertyAccessExpression(callee))) {
           const binding = index.binding(callee);
-          const target = binding && callableFromSymbol(binding.symbol);
+          const target = binding && callableFromSymbol(binding.symbol, index);
           if (target && binding) {
             const list = calls.get(owner) ?? [];
-            list.push({ target, evidence: [index.reference(node), ...binding.evidence] });
+            list.push({ target, evidence: [index.reference(node), ...binding.evidence,
+              ...(ts.isCallExpression(target.parent) ? [index.reference(target.parent)] : [])] });
             calls.set(owner, list);
           } else if (ts.isIdentifier(callee) && index.checker.getSymbolAtLocation(callee) && !index.externalImport(callee)) {
             const list = gaps.get(owner) ?? [];
-            list.push({ reason: "Call target does not resolve to a supported, statically bound local function.",
+            list.push({ site: node, reason: "Call target does not resolve to a supported, statically bound local function.",
               evidence: [index.reference(node), ...binding?.evidence ?? []] });
             gaps.set(owner, list);
           }

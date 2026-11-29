@@ -57,6 +57,8 @@ export function makeNode(id: string, kind: GraphNode["kind"], label: string, pat
     case "handler":
     case "middleware":
       return { id, kind, label, source, symbol: label };
+    case "event-hook":
+      return { id, kind, label, source, eventName: label, registrationKey: `${path}:${line}` };
     case "route":
       return {
         id,

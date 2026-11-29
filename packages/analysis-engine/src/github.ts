@@ -63,6 +63,8 @@ type GitHubImportErrorCode =
   | "repository_unavailable"
   | "not_public"
   | "invalid_response"
+  | "metadata_limit"
+  | "resource_limit"
   | "unsafe_redirect"
   | "rate_limited"
   | "timeout"
@@ -201,13 +203,17 @@ async function requireSuccess(response: Response, repositoryLookup?: "connected"
   throw new GitHubImportError("github_error", `GitHub returned HTTP ${response.status} during import.`);
 }
 
-async function readJson(response: Response, maxBytes = MAX_METADATA_BYTES): Promise<unknown> {
+async function readJson(
+  response: Response,
+  maxBytes = MAX_METADATA_BYTES,
+  limitError: () => Error = () => new GitHubImportError("invalid_response", "GitHub metadata exceeded the response limit."),
+): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of responseBytes(response)) {
     size += chunk.byteLength;
     if (size > maxBytes) {
-      throw new GitHubImportError("invalid_response", "GitHub metadata exceeded the response limit.");
+      throw limitError();
     }
     chunks.push(Buffer.from(chunk));
   }
@@ -387,15 +393,26 @@ async function fetchGitTreeSource(
   if (commit?.sha !== repository.commitSha || typeof treeSha !== "string" || !/^[a-f0-9]{40}$/u.test(treeSha)) {
     throw new GitHubImportError("invalid_response", "GitHub did not return the pinned commit’s source tree.");
   }
-  const tree = asObject(await readJson(await get(`trees/${treeSha}?recursive=1`), 8 * 1024 * 1024));
+  const maxTreeBytes = 8 * 1024 * 1024;
+  const tree = asObject(await readJson(await get(`trees/${treeSha}?recursive=1`), maxTreeBytes,
+    () => new GitHubImportError(
+      "metadata_limit",
+      "This repository exceeds CodeScope's supported Git-tree metadata limit (8 MiB). Import analysis could not start; use a smaller repository.",
+    )));
   if (tree?.truncated === true) {
-    throw new ArchiveValidationError("LIMIT_EXCEEDED", "GitHub truncated the repository tree.");
+    throw new GitHubImportError(
+      "metadata_limit",
+      "GitHub truncated this repository's source tree because it exceeded the supported metadata limit. CodeScope could not safely analyze the repository.",
+    );
   }
   if (tree?.sha !== treeSha || !Array.isArray(tree.tree) || tree.truncated !== false) {
     throw new GitHubImportError("invalid_response", "GitHub returned an invalid repository tree.");
   }
   if (tree.tree.length > limits.maxEntries) {
-    throw new ArchiveValidationError("LIMIT_EXCEEDED", "GitHub repository tree exceeds the entry limit.");
+    throw new GitHubImportError(
+      "resource_limit",
+      `This repository exceeds CodeScope's retained Git-tree entry limit of ${limits.maxEntries} entries.`,
+    );
   }
 
   const selected: { path: string; sha: string; size: number }[] = [];
@@ -412,8 +429,17 @@ async function fetchGitTreeSource(
     }
     if ((mode !== "100644" && mode !== "100755") || !isSourceFile(path) || size > limits.maxFileBytes) continue;
     bytes += size;
-    if (selected.length === limits.maxFiles || bytes > limits.maxCompressedBytes) {
-      throw new ArchiveValidationError("LIMIT_EXCEEDED", "The selected source exceeds the repository import limits.");
+    if (selected.length === limits.maxFiles) {
+      throw new GitHubImportError(
+        "resource_limit",
+        `This repository exceeds CodeScope's retained file limit of ${limits.maxFiles} source files.`,
+      );
+    }
+    if (bytes > limits.maxCompressedBytes) {
+      throw new GitHubImportError(
+        "resource_limit",
+        `This repository exceeds CodeScope's selected Git source limit of ${limits.maxCompressedBytes} bytes.`,
+      );
     }
     selected.push({ path, sha, size });
   }

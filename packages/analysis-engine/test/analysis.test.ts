@@ -175,3 +175,246 @@ test("makes a sole origin match a candidate when an earlier Express registration
   assert.equal(result.expressRoutes[0]?.complete, false);
   assert.ok(result.coverage.issues.some(({ status, reason }) => status === "ambiguous" && /chain is incomplete/u.test(reason)));
 });
+
+test("discovers a conventional React application and preserves unresolved relative fetches", () => {
+  const snapshot = input({
+    "package.json": '{"dependencies":{"react":"18","react-dom":"18"},"devDependencies":{"vite":"5"}}',
+    "src/App.tsx": 'import Products from "./Products"; export default function App() { return <Products />; }',
+    "src/Products.tsx": 'export default function Products() { fetch("/api/products"); return <div />; }',
+  });
+  const result = analyzeRepository(snapshot);
+  assert.ok(result.nodes.some(node => node.kind === "component" && node.label === "App"));
+  assert.ok(result.nodes.some(node => node.kind === "component" && node.label === "Products"));
+  assert.ok(result.nodes.some(node => node.kind === "api-call" && node.destination === "/api/products"));
+  assert.ok(result.unresolved.some(item => item.explanation.includes("Relative")));
+  assert.ok(result.edges.some(edge => edge.relationship === "renders" && edge.resolution === "resolved"));
+});
+
+test("finds React entry components from main and records imported Axios requests", () => {
+  const result = analyzeRepository(input({
+    "package.json": '{"dependencies":{"react":"18","react-dom":"18","axios":"1"}}',
+    "src/main.tsx": 'import { createRoot } from "react-dom/client"; import Dashboard from "./Dashboard"; createRoot(document.getElementById("root")).render(<Dashboard />);',
+    "src/Dashboard.tsx": 'import axios from "axios"; export default function Dashboard() { axios.get("/api/items"); return <div/>; }',
+  }));
+  assert.ok(result.nodes.some(node => node.kind === "component" && node.label === "Dashboard"));
+  assert.ok(result.nodes.some(node => node.kind === "api-call" && node.destination === "/api/items" && node.method === "GET"));
+  assert.ok(result.unresolved.some(item => item.explanation.includes("Relative")));
+});
+
+test("follows CRA JavaScript entry, nested React Router declarations, then extracts CommonJS Express dispatch", () => {
+  const snapshot = input({
+    "package.json": '{"dependencies":{"express":"4","mongoose":"6"}}',
+    "frontend/package.json": '{"proxy":"http://localhost:5000","dependencies":{"react":"17","react-dom":"17","react-scripts":"5"}}',
+    "frontend/src/index.js": `import { render } from "react-dom";
+      import App from "./App";
+      render(<App />, document.getElementById("root"));`,
+    "frontend/src/App.js": `import { BrowserRouter as Router, Routes, Route as PageRoute } from "react-router-dom";
+      import { Goals } from "./Goals";
+      const section = "/dashboard";
+      export default function App() {
+        return <Router><Routes><PageRoute path={section}><PageRoute path="goals" element={<Goals />} /></PageRoute></Routes></Router>;
+      }`,
+    "frontend/src/Goals.jsx": `import { useEffect } from "react";
+      import { useDispatch } from "react-redux";
+      import { loadGoals } from "./goal.slice";
+      import GoalRow from "./GoalRow";
+      export function Goals({ goals }) { const dispatch = useDispatch(); useEffect(() => { dispatch(loadGoals()); }, []);
+        return <main>{goals.map(goal => <GoalRow goal={goal} />)}</main>;
+      }`,
+    "frontend/src/GoalRow.jsx": "export default function GoalRow({ goal }) { return <div>{goal.name}</div>; }",
+    "frontend/src/goal.slice.js": `import { createAsyncThunk } from "@reduxjs/toolkit";
+      import goalService from "./goal.service";
+      export const loadGoals = createAsyncThunk("goals/load", async () => goalService.list());`,
+    "frontend/src/goal.service.js": `import axios from "axios";
+      const list = () => axios.get("/api/goals/");
+      export default { list };`,
+    "frontend/src/Detached.jsx": "export default function Detached() { return <div />; }",
+    "backend/server.js": `const express = require("express");
+      const app = express();
+      const API = "/api";
+      app.use(API + "/goals", require("./goal.routes"));
+      const port = process.env.PORT || 5000;
+      app.listen(port);`,
+    "backend/goal.routes.js": `const { Router } = require("express");
+      const router = Router();
+      const { readGoals: read, writeGoals } = require("./goal.controller");
+      const auth = require("./auth");
+      router.route("/").get(auth, read).post(auth, writeGoals);
+      module.exports = router;`,
+    "backend/goal.controller.js": `const asyncHandler = require("express-async-handler");
+      const readGoals = asyncHandler(async (_req, res) => { res.json([]); });
+      async function writeGoals(_req, res) { res.end(); }
+      module.exports = { readGoals, writeGoals };`,
+    "backend/auth.js": "module.exports = authorize; function authorize(_req, _res, next) { next(); }",
+    "backend/decoy.js": 'function decoy(require) { const express = require("express"); const wrong = express(); wrong.get("/wrong", () => 0); }',
+  });
+  const result = analyzeRepository(snapshot);
+  assert.deepEqual(result.coverage.entryPoints?.frontend.map(({ path }) => path), ["frontend/src/App.js", "frontend/src/index.js"]);
+  assert.equal(result.nodes.filter(({ kind }) => kind === "component").length, 3);
+  const render = result.edges.find(({ relationship }) => relationship === "renders");
+  assert.match(render?.explanation ?? "", /\/dashboard\/goals/u);
+  assert.match(snippets(snapshot, render!.evidence), /Route as PageRoute/u);
+  assert.ok(result.edges.some(({ explanation, evidence }) => /Redux dispatch/u.test(explanation) &&
+    /dispatch\(loadGoals\(\)\)/u.test(snippets(snapshot, evidence)) &&
+    /createAsyncThunk\("goals\/load"/u.test(snippets(snapshot, evidence))));
+  assert.deepEqual(result.nodes.filter(({ kind }) => kind === "route").map(({ label }) => label), ["GET /api/goals", "POST /api/goals"]);
+  assert.deepEqual(result.expressRoutes.map(({ steps }) => steps.map(({ label }) => label)),
+    [["authorize", "readGoals"], ["authorize", "writeGoals"]]);
+  const [edge] = httpEdges(result);
+  assert.ok(edge?.resolution === "candidate");
+  assert.equal(edge.candidateReason, "conditional-origin");
+  const quote = snippets(snapshot, edge.evidence);
+  assert.match(quote, /axios.get\("\/api\/goals\/"\)/u);
+  assert.match(quote, /router.route\("\/"\)/u);
+  assert.match(quote, /"proxy":"http:\/\/localhost:5000"/u);
+  assert.match(quote, /app.listen\(port\)/u);
+  assert.equal(edge.evidence.find(({ path }) => path.endsWith("goal.service.js"))?.range.start.line, 2);
+});
+
+test("follows Vite callbacks and imported Axios clients while separating configured and unresolved destinations", () => {
+  const result = analyzeRepository(input({
+    "package.json": "{}",
+    "web/package.json": '{"dependencies":{"react":"19","react-dom":"19","axios":"1"},"devDependencies":{"vite":"7"}}',
+    "web/src/main.tsx": `import { createRoot as makeRoot } from "react-dom/client";
+      import { Catalog } from "./Catalog";
+      const root = makeRoot(document.getElementById("root")!); root.render(<Catalog />);`,
+    "web/src/Catalog.tsx": `import { useEffect, useCallback } from "react";
+      import { load } from "./api/products.client";
+      export function Catalog() {
+        const run = useCallback(() => load(), []);
+        useEffect(() => { run(); }, [run]);
+        return <main />;
+      }`,
+    "web/src/api/products.client.ts": `import api from "./http.client";
+      import { get as request } from "axios";
+      export function load() {
+        api.get("/items");
+        request("/relative");
+        api.delete(import.meta.env.VITE_ITEM);
+      }`,
+    "web/src/api/http.client.ts": `import { create } from "axios";
+      export default create({ baseURL: import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5000/api" });`,
+    "web/vite.config.ts": `import { defineConfig } from "vite";
+      export default defineConfig({ server: { proxy: { "/dev": { target: "http://localhost:5000", changeOrigin: true } } } });`,
+    "web/src/bootstrap.ts": 'fetch("/dev/status");',
+    "server/app.ts": `import express from "express";
+      const app = express(); app.get("/api/items", (_req, res) => res.json([]));
+      app.get("/dev/status", (_req, res) => res.json({}));
+      app.listen(5000, "localhost");`,
+  }));
+  assert.deepEqual(result.nodes.filter((node) => node.kind === "api-call").map((node) => node.destination),
+    ["http://localhost:5000/api/items", "/relative", null, "/dev/status"]);
+  assert.deepEqual(httpEdges(result).map((edge) => [edge.resolution, edge.resolution === "candidate" && edge.candidateReason]),
+    [["candidate", "conditional-origin"], ["candidate", "conditional-origin"]]);
+  assert.ok(httpEdges(result)[1]?.evidence.some(({ path, range }) => path === "web/vite.config.ts" && range.start.line === 2));
+  assert.ok(result.unresolved.some(({ explanation }) => /Relative URLs/u.test(explanation)));
+  assert.ok(result.unresolved.some(({ explanation }) => /Axios destination/u.test(explanation)));
+  assert.ok(result.edges.some(({ explanation, evidence }) => /React hook/u.test(explanation) &&
+    evidence.some(({ path }) => path === "web/src/Catalog.tsx")));
+});
+
+test("connects Next.js components, Axios wrappers and fully evidenced Express routes, with a candidate rewrite", () => {
+  const snapshot = input({
+    "app/page.tsx": 'import Cards from "./Cards"; export default function Home() { return <Cards />; }',
+    "app/Cards.tsx": 'import { list } from "./list.service"; export default function Cards() { list(); return <ul />; }',
+    "app/list.service.ts": `import axios from "axios";
+      const absolute = axios.create({ baseURL: "http://localhost:5000/api" });
+      export function list() { absolute.get("/items"); fetch("/api/items"); }`,
+    "next.config.ts": `const remote = process.env.BACKEND_URL || "http://localhost:5000";
+      export default { async rewrites() { return [{ source: "/api/:path*", destination: \`\${remote}/api/:path*\` }]; } };`,
+    "server.ts": `import express from "express";
+      import catalog from "./catalog.router";
+      const app = express(); app.use("/api", catalog); app.listen(5000, "localhost");`,
+    "catalog.router.ts": `import { Router } from "express";
+      import { authorize, items } from "./catalog.controller";
+      const key = "/items";
+      export default Router().get(key, authorize, items);`,
+    "catalog.controller.ts": `export function authorize(_req, _res, next) { next(); }
+      export function items(_req, res) { res.json([]); }`,
+  });
+  const result = analyzeRepository(snapshot);
+  assert.ok(result.edges.some(({ relationship }) => relationship === "renders"));
+  assert.deepEqual(httpEdges(result).map(({ resolution }) => resolution), ["resolved", "candidate"]);
+  const candidate = httpEdges(result)[1]!;
+  assert.match(snippets(snapshot, candidate.evidence), /async rewrites|source: "\/api\/:path\*"/u);
+  assert.equal(result.expressRoutes[0]?.complete, true);
+  assert.deepEqual(result.expressRoutes[0]?.steps.map(({ kind, label }) => [kind, label]),
+    [["middleware", "authorize"], ["handler", "items"]]);
+  assert.ok(result.nodes.some(({ kind, source }) => kind === "handler" && source.path === "catalog.controller.ts" && source.range.start.line === 2));
+});
+
+test("retains backend-only nested routes from fluent routers, including opaque middleware registration", () => {
+  const result = analyzeRepository(input({
+    "package.json": '{"dependencies":{"express":"5"}}',
+    "server.ts": `import express from "express"; import api from "./api";
+      const app = express(); app.use(express.json()); app.use(api);`,
+    "api.ts": `import { Router } from "express"; import items from "./items";
+      const routes = Router().use("/:id", items); export default Router().use("/api", routes);`,
+    "items.ts": `import { Router } from "express"; import compression from "compression";
+      export default Router().use(compression()).get("/items", (_req, res) => res.json([]));`,
+  }));
+  assert.ok(result.nodes.some((node) => node.kind === "route" && node.routePath === "/api/:id/items"));
+  assert.ok(!result.nodes.some(({ kind }) => kind === "component" || kind === "api-call"));
+  assert.deepEqual(result.expressRoutes[0]?.steps.map(({ kind, resolution }) => [kind, resolution]),
+    [["middleware", "resolved"], ["middleware", "unresolved"], ["handler", undefined]]);
+});
+
+test("identifies NestJS and FastAPI patterns, reports syntax failures, and leaves an empty snapshot distinct", () => {
+  const snapshot = input({
+    "package.json": '{"dependencies":{"@nestjs/core":"11","@nestjs/common":"11"}}',
+    "main.ts": 'import { NestFactory as Factory } from "@nestjs/core";\nFactory.create(AppModule);',
+    "report.controller.ts": 'import { Controller, Get } from "@nestjs/common";\n@Controller("reports")\nclass Reports { @Get() list() {} }',
+    "api/main.py": 'from fastapi import FastAPI\n\napp = FastAPI()\napp.include_router(api_router)\n@app.get("/health")\ndef health(): pass\n',
+    "broken.ts": "const broken = {",
+  });
+  const result = analyzeRepository(snapshot);
+  assert.equal(result.coverage.parsedCodeFiles, 2);
+  assert.deepEqual(result.coverage.entryPoints?.backend.map(({ path, range }) => [path, range.start.line]),
+    [["main.ts", 2], ["api/main.py", 3]]);
+  assert.ok(result.coverage.issues.some(({ reason, evidence }) => reason.startsWith("NestJS controller") && evidence[0]?.path === "report.controller.ts"));
+  assert.ok(result.coverage.issues.some(({ reason, evidence }) => reason.startsWith("FastAPI route") && evidence[0]?.range.start.line === 5));
+  assert.ok(result.coverage.issues.some(({ reason, evidence }) => reason.includes("syntax error") && evidence[0]?.path === "broken.ts"));
+  assert.equal(result.nodes.length, 0);
+  const empty = analyzeRepository(createRepositorySnapshot(snapshot.repository, []));
+  assert.equal(empty.coverage.parsedCodeFiles, 0);
+  assert.deepEqual(empty.coverage.entryPoints, { frontend: [], backend: [] });
+  assert.equal(empty.coverage.issueCounts.index.unsupported, 0);
+});
+
+test("traces statically registered OpenClaw events through local callbacks", () => {
+  const result = analyzeRepository(input({
+    "package.json": JSON.stringify({ openclaw: { extensions: ["./index.ts"] } }),
+    "index.ts": `import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
+      import { registerHooks } from "./hooks.js";
+      export default { register(api: OpenClawPluginApi) { registerHooks({ api }); } };`,
+    "hooks.ts": `import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
+      interface Dependencies { api: OpenClawPluginApi }
+      function recordPrompt() {}
+      export function registerHooks(deps: Dependencies) {
+        deps.api.on("llm_input", async () => recordPrompt());
+      }`,
+  }));
+  const event = result.nodes.find((node) => node.kind === "event-hook");
+  assert.ok(event);
+  if (event.kind !== "event-hook") throw new Error("Expected an OpenClaw event-hook node.");
+  assert.equal(event.eventName, "llm_input");
+  assert.ok(result.edges.some(({ sourceId, relationship }) => sourceId === event.id && relationship === "handles"));
+  const callback = result.nodes.find(({ kind, label }) => kind === "handler" && label === "llm_input callback");
+  const localFunction = result.nodes.find(({ kind, label }) => kind === "service" && label === "recordPrompt");
+  assert.ok(callback && localFunction);
+  assert.ok(result.edges.some(({ sourceId, targetId, relationship }) =>
+    sourceId === callback.id && targetId === localFunction.id && relationship === "calls"));
+  assert.ok(!result.coverage.issues.some(({ reason }) => reason.startsWith("OpenClaw plugin detected.")));
+});
+
+test("reports OpenClaw event registrations with dynamic names instead of inventing event flows", () => {
+  const result = analyzeRepository(input({
+    "package.json": JSON.stringify({ openclaw: { extensions: ["./index.ts"] } }),
+    "index.ts": `import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
+      export default { register(api: OpenClawPluginApi, eventName: string) { api.on(eventName, () => {}); } };`,
+  }));
+  assert.equal(result.nodes.filter(({ kind }) => kind === "event-hook").length, 0);
+  const diagnostic = result.coverage.issues.find(({ reason }) => reason.startsWith("OpenClaw plugin detected."));
+  assert.ok(diagnostic);
+  assert.deepEqual(diagnostic.evidence.map(({ path }) => path), ["package.json", "index.ts"]);
+});
