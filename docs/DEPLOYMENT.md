@@ -35,35 +35,70 @@ Store GitHub and Gemini credentials only in the host's server-side secret manage
 
 ## AWS ECS Fargate
 
-[AWS App Runner is no longer available to new AWS customers](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html). Use the included [ECS Fargate CloudFormation template](../infra/aws/ecs-fargate.yaml) instead. It provisions an ECS Fargate service, an internet-facing Application Load Balancer, and a CloudFront distribution that provides the public HTTPS endpoint. CloudFront disables caching, forwards the headers/cookies/query strings needed by API and GitHub session routes, and adds a persistent random origin-verification header; direct requests to the load balancer receive HTTP 403. The Fargate task has a public IP for outbound GitHub HTTPS access, but its security group accepts inbound traffic only from the load balancer.
+[AWS App Runner is no longer available to new AWS customers](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html). Use the included [ECS Fargate CloudFormation template](../infra/aws/ecs-fargate.yaml) instead. It provisions an ECS Fargate service behind an internet-facing Application Load Balancer (ALB), without CloudFront. HTTP/80 is public by default; when an issued ACM certificate and matching domain are supplied, the template also opens HTTPS/443 and redirects HTTP to HTTPS. The Fargate task has a public IP for outbound GitHub HTTPS access, but its security group accepts inbound port 3000 only from the ALB.
 
 ### Prerequisites
 
-- An AWS account with AWS CLI v2 configured and permission to create ECR repositories, ECS/Fargate resources, CloudFront distributions, CloudFormation stacks, IAM roles, load balancers, security groups, and CloudWatch log groups. The caller also needs `iam:PassRole`, `secretsmanager:GetSecretValue` for the origin-verification secret, and permission to create service-linked roles if ECS has not been used in the account.
-- Docker with Buildx and an AWS region that supports ECS Fargate and ECR. CloudFront is a global service.
+- An AWS account with AWS CLI v2 configured, an existing `codescope` ECR repository in the target region, and permission to push images and inspect ECR, CloudFormation, VPC/subnet/route-table, Secrets Manager, and (when used) ACM metadata. The caller also needs permission to create/update the stack's ECS, ALB, security group, log group, and IAM resources, `iam:PassRole`, and permission to create service-linked roles if ECS has not been used in the account.
+- Docker with Buildx for a new image build, and a region that supports ECS Fargate and ECR. To avoid a build, pass `-ImageTag` for an image already in the repository.
 - A GitHub App configured as described in [GitHub App connection setup](GITHUB_APP_SETUP.md).
 - Four separate AWS Secrets Manager secrets (in the deployment region) containing `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, and `GITHUB_SESSION_SECRET`. The session secret must be at least 32 characters. Keep credential values in Secrets Manager, not in source files or image build arguments. If you encrypt secrets with a customer-managed KMS key, add `kms:Decrypt` for that key to the task execution role in the template.
+- At least two public subnets in different Availability Zones in the selected VPC. The deployment script checks that each subnet has an active IPv4 default route to an Internet Gateway. The ALB and Fargate tasks use these subnets; no NAT Gateway is added.
 
-Authenticate to AWS (prefer `aws configure sso`) and confirm the account with `aws sts get-caller-identity` before creating resources. The commands below use the default VPC and its first two default public subnets. If the account has no default VPC, provide an existing VPC ID and at least two public subnet IDs in different Availability Zones instead. Public subnets must have a route to an internet gateway for the load balancer and for Fargate tasks (which receive public IPs).
+The script uses the AWS CLI's active/default profile (including `$env:AWS_PROFILE`) and the requested region; verify the account before running it. It inspects the supplied VPC, subnets, route tables, required secret metadata, existing ECR repository, and optional ACM certificate. It never reads secret values, creates or deletes ECR repositories or Secrets Manager secrets, or deletes a failed stack.
 
 ### Deploy (PowerShell)
 
-Authenticate with `aws configure sso`, then run this from the repository root. The script prompts for the four Secrets Manager ARNs (never for their values), creates or reuses the ECR repository, builds and pushes a uniquely tagged Linux image, creates and reuses a random origin-verification secret, deploys the CloudFormation stack, and prints the public HTTPS URL. CloudFormation resolves the origin token directly from Secrets Manager; the token is not passed as a command-line parameter.
+Authenticate with `aws configure sso` (or select an already configured profile) and run these commands from the repository root. The first command only confirms the identity and does not create resources. The script prompts for the four required Secrets Manager ARNs (never their values), builds and pushes a uniquely tagged Linux image to the existing repository, deploys the revised stack, and prints the service URL and ALB DNS name:
 
 ```powershell
+aws sts get-caller-identity --region ap-southeast-1
 .\infra\aws\deploy.ps1 -Region ap-southeast-1
 ```
 
-By default, the script selects the first two default public subnets in the default VPC. If no default VPC exists, provide an existing VPC and two public subnet IDs in different Availability Zones:
+With an existing non-default VPC, pass its VPC ID and two public subnets in different Availability Zones:
 
 ```powershell
 .\infra\aws\deploy.ps1 -Region ap-southeast-1 -VpcId vpc-0123456789abcdef0 -PublicSubnetIds @("subnet-0123456789abcdef0", "subnet-0fedcba9876543210")
 ```
 
-After deployment, test the CloudFront HTTPS URL, connect the GitHub App, and run a public-repository analysis. The optional GitHub OAuth callback URL, if configured, must use the CloudFront URL.
+If the existing stack is in `ROLLBACK_COMPLETE`, delete that stack explicitly and wait for deletion before rerunning deployment. This does not delete the separately managed ECR repository or GitHub secrets:
+
+```powershell
+aws cloudformation delete-stack --stack-name codescope --region ap-southeast-1
+aws cloudformation wait stack-delete-complete --stack-name codescope --region ap-southeast-1
+```
+
+By default the public endpoint is HTTP on the ALB DNS name. For full GitHub App and optional OAuth sign-in, use HTTPS: obtain an ACM certificate in `ap-southeast-1` for a domain you control, complete its validation, point that domain at the ALB DNS name printed by the script, and supply both values:
+
+```powershell
+.\infra\aws\deploy.ps1 -Region ap-southeast-1 `
+  -DomainName "codescope.example.com" `
+  -AcmCertificateArn "arn:aws:acm:ap-southeast-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+```
+
+Route 53 is not required; configure DNS with your domain provider. The script verifies that the ACM certificate is issued and covers the supplied hostname. If using the optional GitHub OAuth collaborator feature, also pass the two OAuth client secret ARNs; the callback URL is set to `https://<domain>/api/github/account/callback`:
+
+```powershell
+.\infra\aws\deploy.ps1 -Region ap-southeast-1 `
+  -DomainName "codescope.example.com" `
+  -AcmCertificateArn "arn:aws:acm:ap-southeast-1:123456789012:certificate/00000000-0000-0000-0000-000000000000" `
+  -GitHubOAuthClientIdSecretArn "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:codescope/oauth-client-id-AbCdEf" `
+  -GitHubOAuthClientSecretArn "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:codescope/oauth-client-secret-GhIjKl"
+```
+
+To redeploy infrastructure without rebuilding/pushing the application, select a previously pushed tag:
+
+```powershell
+.\infra\aws\deploy.ps1 -Region ap-southeast-1 -ImageTag "build-20261130100000-a1b2c3d-12345678"
+```
+
+Use the same VPC/subnet, domain/certificate, and optional OAuth arguments used for the stack. After deployment, test the printed URL, connect the GitHub App, and run a public-repository analysis.
 
 ### Operations and production notes
 
-The template starts one Fargate task and keeps application logs in CloudWatch Logs for 30 days. Monitor CPU/memory, task restarts, load-balancer health, CloudFront requests, and costs; add ECS autoscaling and AWS WAF/CloudFront rate controls before exposing the service to significant or untrusted traffic. The app itself does not rate-limit analysis requests. CloudFront provides HTTPS for viewers; its origin connection to the load balancer uses HTTP and is protected by the unguessable origin-verification header. Do not remove the listener rule or expose the token. Use a custom domain by adding an ACM certificate in `us-east-1` and a CloudFront alias/certificate configuration before changing DNS.
+The template starts one Fargate task and keeps application logs in CloudWatch Logs for 30 days. It retains the ECS deployment circuit breaker and automatic service rollback. The ALB security group exposes only HTTP/80 by default, plus HTTPS/443 when a certificate is configured; the task security group exposes port 3000 only to the ALB. Monitor CPU/memory, task restarts, load-balancer health, and costs. The app does not rate-limit analysis requests; consider suitable request controls before exposing it to significant or untrusted traffic.
 
-To release an update, rerun `.\infra\aws\deploy.ps1` with the same region and VPC/subnet options. It builds and pushes a new uniquely tagged image, reuses the existing origin-verification secret, and updates the stack. To remove the deployment, delete the `codescope` CloudFormation stack; the independently created ECR repository and Secrets Manager secrets are retained and must be removed separately if no longer needed.
+Without a domain and validated ACM certificate, the ALB DNS endpoint is HTTP-only. The production app marks GitHub session cookies `Secure`, and the OAuth collaborator flow requires an HTTPS callback, so GitHub authentication/session flows are not usable over the temporary HTTP endpoint. Do not weaken cookie security to work around that limitation. With an issued certificate for a domain you control, the ALB terminates HTTPS and redirects HTTP to HTTPS. The certificate must be in the same region as the ALB; no CloudFront distribution or `us-east-1` certificate is needed.
+
+To release an application update, rerun `.\infra\aws\deploy.ps1` with the same deployment options; it builds and pushes a new unique image tag. For infrastructure-only updates, pass `-ImageTag` to reuse an existing image. Deleting the stack is a separate, explicit operation; the ECR repository and Secrets Manager secrets are not managed by the stack and are not deleted by the deployment script.
