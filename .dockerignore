@@ -1,0 +1,44 @@
+
+.git
+**/.git
+
+node_modules
+**/node_modules
+
+.next
+**/.next
+
+dist
+**/dist
+
+.test-dist
+**/.test-dist
+
+test-results
+**/test-results
+
+playwright-report
+**/playwright-report
+
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+.env
+.env.*
+**/.env
+**/.env.*
+
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.p12
+**/*.p12
+*.pfx
+**/*.pfx
+
+GitHub Key/
+**/GitHub Key/
+
+animation video.mp4
+docs/evidence/

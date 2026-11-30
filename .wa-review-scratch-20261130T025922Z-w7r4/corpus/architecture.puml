@@ -1,0 +1,21 @@
+@startuml
+actor User
+cloud "CloudFront (HTTPS, default cert, cache TTL 0)" as CF
+node "ALB (public subnets, 2 AZs, :80)" as ALB
+node "ECS Fargate task (1 vCPU/2GB, DesiredCount 1, port 3000, public IP)" as TASK
+database "ECR (immutable tags, scan-on-push)" as ECR
+database "Secrets Manager (GitHub App + session + origin-verify secrets)" as SM
+cloud "GitHub API (App installation, repo archives)" as GH
+
+User --> CF: HTTPS
+CF --> ALB: HTTP :80 + X-Origin-Verify header
+ALB --> TASK: :3000 (default 403 without header)
+TASK --> GH: HTTPS (App JWT, repo archive)
+TASK <-- SM: secrets via task def (execution role)
+ECR ..> TASK: container image (deploy time)
+note bottom of ALB
+  LB SG allows 0.0.0.0/0:80; listener
+  default action 403, header rule
+  forwards. Origin protocol http-only.
+end note
+@enduml
