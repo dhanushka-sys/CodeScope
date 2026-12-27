@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { understandingSummaryCache, type AiSummaryCache } from "./cache";
 import { validateAiEnhancementOutput } from "./schema";
 import type {
@@ -150,14 +151,10 @@ export async function generateProjectUnderstandingEnhancement(
   options: {
     readonly provider?: UnderstandingAiProvider | null;
     readonly cache?: AiSummaryCache;
+    /** Server-verified account scope. Without one, skip both reads and writes. */
+    readonly cacheScope?: string;
   } = {},
 ): Promise<AiUnderstandResponse> {
-  const cache = options.cache ?? understandingSummaryCache;
-  const cacheKey = `${evidence.repositoryId}:${evidence.commitSha}:${evidence.includeOptionalSnippetConsent ? "snippets" : "meta"}`;
-
-  const cached = cache.get(cacheKey);
-  if (cached) return cached;
-
   const provider = options.provider === undefined ? resolveConfiguredGeminiProvider() : options.provider;
   if (!provider) {
     return {
@@ -168,6 +165,13 @@ export async function generateProjectUnderstandingEnhancement(
       notice: "Gemini AI is not configured — showing verified deterministic summary.",
     };
   }
+
+  const cache = options.cache ?? understandingSummaryCache;
+  const cacheKey = options.cacheScope
+    ? createHash("sha256").update(JSON.stringify([options.cacheScope, provider.name, provider.model, evidence])).digest("hex")
+    : undefined;
+  const cached = cacheKey && cache.get(cacheKey);
+  if (cached) return cached;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -183,7 +187,7 @@ export async function generateProjectUnderstandingEnhancement(
       usedOptionalSnippets: Boolean(evidence.includeOptionalSnippetConsent && evidence.consentedReadmeExcerpt),
       enhancement,
     };
-    cache.set(cacheKey, result);
+    if (cacheKey) cache.set(cacheKey, result);
     return result;
   } catch {
     return {

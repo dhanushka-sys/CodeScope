@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { generateProjectUnderstandingEnhancement } from "../../../src/server/ai/gemini-provider";
 import { AiValidationError, validateEvidenceRequest } from "../../../src/server/ai/schema";
+import { getGitHubAccountSession } from "../../../src/server/github-account";
 import { JsonRequestBodyError, readJsonRequestBody } from "../../../src/server/http";
 
 export const runtime = "nodejs";
@@ -26,7 +27,11 @@ export async function POST(request: Request) {
 
   try {
     const evidence = validateEvidenceRequest(rawBody);
-    const response = await generateProjectUnderstandingEnhancement(evidence);
+    const account = getGitHubAccountSession(request);
+    const response = await generateProjectUnderstandingEnhancement(
+      evidence,
+      account ? { cacheScope: account.cacheScope } : {},
+    );
     return NextResponse.json(response, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     if (error instanceof AiValidationError) {

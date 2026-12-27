@@ -35,17 +35,23 @@ interface AccountSession {
   readonly expiresAt: number;
 }
 
-export function getGitHubAccountSession(request: Request): AccountSession | undefined {
+export function getGitHubAccountSession(request: Request): (AccountSession & { readonly cacheScope: string }) | undefined {
   const value = request.headers.get("cookie")?.split(";").map((part) => part.trim())
     .find((part) => part.startsWith(`${GITHUB_ACCOUNT_COOKIE}=`))?.slice(GITHUB_ACCOUNT_COOKIE.length + 1);
   if (!value || value.length > 4096) return undefined;
   try {
     const bytes = Buffer.from(value, "base64url");
+    if (bytes.toString("base64url") !== value) return undefined;
     const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), bytes.subarray(0, 12));
     decipher.setAuthTag(bytes.subarray(12, 28));
     const decoded = Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
     const session = JSON.parse(decoded.toString("utf8")) as AccountSession;
-    return session.expiresAt > Date.now() && isGitHubAccessToken(session.accessToken) ? session : undefined;
+    if (!Number.isFinite(session.expiresAt) || session.expiresAt <= Date.now() || !isGitHubAccessToken(session.accessToken)) {
+      return undefined;
+    }
+    // Existing cookies already include a random IV. Scope only after authentication, without changing the wire format.
+    const cacheScope = createHash("sha256").update("codescope:account-cache:").update(bytes).digest("hex");
+    return { ...session, cacheScope };
   } catch {
     return undefined;
   }

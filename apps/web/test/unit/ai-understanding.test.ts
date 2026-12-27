@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AiSummaryCache } from "../../src/server/ai/cache";
+import { POST } from "../../app/api/understand/route";
+import { finishGitHubAccountConnection, GITHUB_ACCOUNT_COOKIE } from "../../src/server/github-account";
+import { AiSummaryCache, understandingSummaryCache } from "../../src/server/ai/cache";
 import { GeminiUnderstandingProvider, generateProjectUnderstandingEnhancement } from "../../src/server/ai/gemini-provider";
 import { AiValidationError, validateAiEnhancementOutput, validateEvidenceRequest } from "../../src/server/ai/schema";
 import type { AiUnderstandingEvidenceRequest, UnderstandingAiProvider } from "../../src/server/ai/types";
@@ -117,8 +119,9 @@ test("AI enhancement caches validated Gemini responses and falls back cleanly on
   };
 
   const cache = new AiSummaryCache();
-  const first = await generateProjectUnderstandingEnhancement(sampleEvidence(), { provider: mockProvider, cache });
-  const second = await generateProjectUnderstandingEnhancement(sampleEvidence(), { provider: mockProvider, cache });
+  const options = { provider: mockProvider, cache, cacheScope: "alice" };
+  const first = await generateProjectUnderstandingEnhancement(sampleEvidence(), options);
+  const second = await generateProjectUnderstandingEnhancement(sampleEvidence(), options);
 
   assert.equal(first.mode, "ai");
   assert.equal(first.cached, false);
@@ -141,4 +144,130 @@ test("AI enhancement caches validated Gemini responses and falls back cleanly on
   assert.equal(fallback.mode, "deterministic");
   assert.match(fallback.notice ?? "", /AI enhancement unavailable/i);
   assert.doesNotMatch(fallback.notice ?? "", /429 quota exceeded/);
+});
+
+test("understand POST isolates verified cookies even for simultaneous sign-ins", async (t) => {
+  const previousSecret = process.env.GITHUB_SESSION_SECRET;
+  const previousKey = process.env.GEMINI_API_KEY;
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.GITHUB_SESSION_SECRET;
+    else process.env.GITHUB_SESSION_SECRET = previousSecret;
+    if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previousKey;
+    understandingSummaryCache.clear();
+  });
+  process.env.GITHUB_SESSION_SECRET = "synthetic-session-secret-for-route-tests";
+  process.env.GEMINI_API_KEY = "synthetic-provider-key";
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.href === "https://api.github.com/user") {
+      return Response.json({ login: "alice", avatar_url: "https://example.org/avatar", html_url: "https://example.org/alice" });
+    }
+    assert.equal(url.origin, "https://generativelanguage.googleapis.com");
+    calls++;
+    const summary = await mockSummaryProvider().generate(sampleEvidence(), new AbortController().signal);
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(summary) }] } }] });
+  });
+
+  async function issueCookie() {
+    const response = await finishGitHubAccountConnection("synthetic-account-token", true);
+    const cookie = response.cookies.get(GITHUB_ACCOUNT_COOKIE);
+    assert.ok(cookie);
+    return cookie.value;
+  }
+
+  async function post(cookie?: string, cacheScope = "client-chosen") {
+    const headers = new Headers({ "content-type": "application/json", "x-cache-scope": cacheScope });
+    if (cookie) headers.set("cookie", GITHUB_ACCOUNT_COOKIE + "=" + cookie);
+    const response = await POST(new Request("https://example.org/api/understand", {
+      method: "POST", headers, body: JSON.stringify({ ...sampleEvidence(), cacheScope }),
+    }));
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.mode, "ai");
+    return result.cached;
+  }
+
+  const expired = await issueCookie();
+  now += 13 * 60 * 60 * 1000;
+  const first = await issueCookie();
+  const second = await issueCookie();
+  assert.ok(first !== second);
+  assert.equal(await post(first), false);
+  assert.equal(await post(first, "different-client-scope"), true);
+  assert.equal(await post(second), false, "same account and expiry, different session");
+  assert.equal(await post(second), true);
+  assert.equal(calls, 2);
+
+  for (const [label, cookie] of [
+    ["missing", undefined], ["expired", expired], ["malformed", first + "!"],
+    ["tampered", (first[0] === "A" ? "B" : "A") + first.slice(1)],
+  ] as const) {
+    assert.equal(await post(cookie), false, label);
+    assert.equal(await post(cookie), false, label);
+  }
+  assert.equal(await post(first), true);
+  assert.equal(calls, 10);
+});
+
+function mockSummaryProvider(): UnderstandingAiProvider {
+  return {
+    name: "gemini",
+    model: "mock-model",
+    async generate(evidence) {
+      return {
+        projectSummary: "Features: " + evidence.features.map((feature) => feature.name).join(", "),
+        architectureHighlights: ["UI calls Express directly."],
+        startingRecommendation: "Start at ProductsPage.",
+        featureNarratives: [],
+        uncertaintyStatement: "Static evidence only.",
+      };
+    },
+  };
+}
+
+test("same commit with changed evidence gets a fresh summary, then a cache hit", async () => {
+  const options = { provider: mockSummaryProvider(), cache: new AiSummaryCache(), cacheScope: "alice" };
+  const original = sampleEvidence();
+  const changed = validateEvidenceRequest({
+    ...original,
+    features: original.features.map((feature) => ({ ...feature, name: "Inventory" })),
+  });
+  await generateProjectUnderstandingEnhancement(original, options);
+  const fresh = await generateProjectUnderstandingEnhancement(changed, options);
+  assert.equal(fresh.enhancement.projectSummary, "Features: Inventory");
+  assert.equal(fresh.cached, false);
+  assert.equal((await generateProjectUnderstandingEnhancement(changed, options)).cached, true);
+});
+
+test("cache separates account sessions and bypasses unscoped requests", async () => {
+  const options = { provider: mockSummaryProvider(), cache: new AiSummaryCache() };
+  const run = (cacheScope?: string) => generateProjectUnderstandingEnhancement(sampleEvidence(), {
+    ...options, ...(cacheScope ? { cacheScope } : {}),
+  });
+  assert.equal((await run("alice")).cached, false);
+  assert.equal((await run("bob")).cached, false);
+  assert.equal((await run()).cached, false);
+  assert.equal((await run()).cached, false);
+  assert.equal((await run("alice")).cached, true);
+});
+
+test("cache respects provider, model, disabled AI, consent and excerpt changes", async () => {
+  const provider = mockSummaryProvider();
+  const options = { provider, cache: new AiSummaryCache(), cacheScope: "alice" };
+  const evidence = sampleEvidence();
+  await generateProjectUnderstandingEnhancement(evidence, options);
+  for (const variant of [{ ...provider, model: "other-model" }, { ...provider, name: "other" }]) {
+    const result = await generateProjectUnderstandingEnhancement(evidence, { ...options, provider: variant });
+    assert.equal(result.cached, false);
+  }
+  const disabled = await generateProjectUnderstandingEnhancement(evidence, { ...options, provider: null });
+  assert.equal(disabled.mode, "deterministic");
+  for (const consentedReadmeExcerpt of ["", "First description", "Second description"]) {
+    const input = validateEvidenceRequest({ ...evidence, includeOptionalSnippetConsent: true, consentedReadmeExcerpt });
+    assert.equal((await generateProjectUnderstandingEnhancement(input, options)).cached, false);
+  }
 });
