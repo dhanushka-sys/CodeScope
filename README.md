@@ -11,9 +11,23 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm dev
 ```
 
+### Try the bundled demo
+
+Open the [products sample](http://127.0.0.1:3000/explore?sample=products). It loads a saved analysis snapshot from the local server. You can explore it without connecting GitHub, configuring an AI provider, or starting a database.
+
+1. In **Understand**, look for `codescope-fixtures/products` and the **Sample** badge.
+2. Select **Investigate → Layer summary**. Look for **6** main parts and **5** connections.
+3. Open **Database schema** and find the `name` field of type `String` on `Product`.
+4. Switch to **Detailed** and open **Request trace**. Follow `ProductsPage` through the API call, `GET /api/products`, the inline handler, and `listProducts` to the `Product` model.
+5. Open **Coverage** and check **Resolved Edges** for **5**.
+
+The trace shows static relationships. The sample's **100% route coverage** means the analyzer traced the one Express route it discovered. It does not measure runtime test coverage. See [known limitations](docs/KNOWN_LIMITATIONS.md).
+
+### Run a fresh analysis
+
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000) (or `/explore`), paste a GitHub repository URL (`https://github.com/owner/repo`), and click **Map repository**. Public repositories work without a connection. To browse private repositories, click **Connect GitHub** and install the configured CodeScope GitHub App on your account or organization, selecting the repositories to grant. No personal access token is requested or pasted. The app owner must configure GitHub App credentials on the server first; see the [GitHub App setup guide](docs/GITHUB_APP_SETUP.md). Use HTTPS when hosting the app.
 
-The Next.js server routes resolve the repository's default-branch commit SHA, ingest its archive in memory, and run static analysis. The architecture overview groups analyzer results into major system layers; select a layer or connection for evidence and expand technical details for paths. Investigate also includes a Database schema view for parsed Prisma fields and model relationships. Other retained languages, including Java, are inventoried but are not yet traced by the relationship analyzer. **Try a sample** opens the bundled products snapshot.
+The Next.js server routes resolve the repository's default-branch commit SHA, ingest its archive in memory, and run static analysis. The architecture overview groups analyzer results into major system layers; select a layer or connection for evidence and expand technical details for paths. Investigate also includes a Database schema view for parsed Prisma fields and model relationships. Other retained languages, including Java, are inventoried but are not yet traced by the relationship analyzer.
 
 ## CLI usage (optional)
 
