@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'verify/**']
 
 permissions:
   contents: read
@@ -32,3 +32,9 @@ jobs:
           pnpm typecheck
           pnpm test
           pnpm build
+      - name: Install Chromium headless shell and system dependencies
+        run: pnpm --filter @codescope/web exec playwright install --with-deps --only-shell chromium
+      - name: Run browser tests against the production build
+        env:
+          PNPM_CONFIG_OFFLINE: "true"
+        run: pnpm --filter @codescope/web exec playwright test --workers=2
