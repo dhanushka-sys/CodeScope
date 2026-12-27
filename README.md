@@ -44,6 +44,10 @@ pnpm --filter @codescope/web exec playwright install chromium
 pnpm test:e2e
 ```
 
+## Contributing
+
+Start with the [contributing guide](CONTRIBUTING.md) for setup, small reproducible fixtures, and pull request verification.
+
 ## Documentation
 
 - [Product overview](docs/PRODUCT_OVERVIEW.md) and [feature guide](docs/FEATURES.md)
